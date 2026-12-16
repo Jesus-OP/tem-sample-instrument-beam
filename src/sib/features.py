@@ -141,6 +141,50 @@ def spectral_features(f: np.ndarray, step_mask=None, segs=None) -> dict:
     return out, chg, achg
 
 
+def overlap_spectral(f: np.ndarray, regs: dict, step_mask) -> dict:
+    """Spectral change between consecutive frames computed on their common, integer-registered overlap only.
+
+    For a sample-only series the two crops show the same specimen area, so their power spectra differ only by noise
+    (and a small aliasing term); content entering or leaving the field does not count. Returns radial and
+    anisotropy change statistics (chi2-like, ~1 under the null)."""
+    n = len(f)
+    rad, ani = [], []
+    for k in range(1, n):
+        r = regs[(k - 1, k)] if (k - 1, k) in regs else regs[(0, 1)]
+        d = np.round(r.shift).astype(int)
+        a, b = f[k - 1], f[k]
+        # a[i] ~ b[i - d]
+        ys_a = slice(max(d[0], 0), N + min(d[0], 0)); ys_b = slice(max(-d[0], 0), N + min(-d[0], 0))
+        xs_a = slice(max(d[1], 0), N + min(d[1], 0)); xs_b = slice(max(-d[1], 0), N + min(-d[1], 0))
+        A, B = a[ys_a, xs_a], b[ys_b, xs_b]
+        m = min(A.shape)
+        A, B = A[:m, :m], B[:m, :m]
+        if m < 48:
+            rad.append(1.0); ani.append(1.0); continue
+        w = np.outer(np.hanning(m), np.hanning(m))
+        ky = np.fft.fftfreq(m)[:, None]; kx = np.fft.fftfreq(m)[None, :]
+        kr, th = np.hypot(ky, kx), np.arctan2(ky, kx)
+        PA = np.abs(np.fft.fft2((A - A.mean()) * w)) ** 2 / (A.mean() * (w**2).sum())
+        PB = np.abs(np.fft.fft2((B - B.mean()) * w)) ** 2 / (B.mean() * (w**2).sum())
+        zr, za = [], []
+        for lo, hi in zip(_RBINS[:-1], _RBINS[1:]):
+            mk = (kr >= lo) & (kr < hi)
+            npx = mk.sum()
+            if npx < 8:
+                continue
+            rel = 1 / np.sqrt(npx / 2)
+            zr.append((np.log(PA[mk].mean()) - np.log(PB[mk].mean())) / (np.sqrt(2) * rel))
+            ea = (PA[mk] * np.exp(2j * th[mk])).mean() / PA[mk].mean()
+            eb = (PB[mk] * np.exp(2j * th[mk])).mean() / PB[mk].mean()
+            za.append(np.abs(ea - eb) / (np.sqrt(2) * rel))
+        rad.append(float(np.mean(np.square(zr))))
+        ani.append(float(np.mean(np.square(za))))
+    rad, ani = np.array(rad), np.array(ani)
+    sm = np.asarray(step_mask, bool)
+    return {"ovl_rad_max": float(rad[sm].max()), "ovl_rad_med": float(np.median(rad[sm])),
+            "ovl_ani_max": float(ani[sm].max()), "ovl_ani_med": float(np.median(ani[sm]))}, rad, ani
+
+
 # ----------------------------------------------------------------------------------------------- detector
 def detector_features(f: np.ndarray, shifts: np.ndarray, cpp: float) -> dict:
     """Frame-of-reference test. shifts[k] = shift that moves frame k onto frame 0.
@@ -333,6 +377,8 @@ def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int 
                   "chi_trim_range": float(lt.max() - lt.min())})
     sf, schg, sachg = spectral_features(f, step_mask, segs)
     feats.update(sf)
+    of, orad, oani = overlap_spectral(f, regs, step_mask)
+    feats.update(of)
     df, H, C = detector_features(f, shifts, cpp)
     feats.update(df)
     if n >= 3:
@@ -346,7 +392,7 @@ def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int 
     feats.update({f"pri_{k}": v for k, v in prior_features(meta).items()})
     if return_aux:
         aux = dict(chi_cons=c_cons_all.tolist(), step_mask=step_mask.tolist(), chi_zero=c_zero.tolist(), chi_trim=list(map(float, trimmed)),
-                   res0_px=res0.tolist(), shifts=shifts.tolist(), spec_chg=schg.tolist(), spec_aniso_chg=sachg.tolist(),
+                   res0_px=res0.tolist(), shifts=shifts.tolist(), spec_chg=schg.tolist(), spec_aniso_chg=sachg.tolist(), ovl_rad=orad.tolist(), ovl_ani=oani.tolist(),
                    onset_guess=onset)
         return feats, aux
     return feats

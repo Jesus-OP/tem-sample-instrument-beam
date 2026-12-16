@@ -21,7 +21,7 @@ from sib.models import ABLATIONS, MAIN, ORIGINS, SimModel, apply_facts, make_mod
 
 
 def load_sim(paths, min_vis=None):
-    sim = pd.concat([pd.read_csv(p) for p in paths], ignore_index=True)
+    sim = pd.concat([pd.read_csv(p).assign(src=Path(p).stem) for p in paths], ignore_index=True)
     if "error" in sim:
         sim = sim[sim["error"].isna()]
     sim = sim[sim["label"].isin(ORIGINS)]
