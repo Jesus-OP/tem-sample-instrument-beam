@@ -40,6 +40,11 @@ SPECIMENS = {  # kV options, pixel_A, default defocus nm, base-defocus jitter nm
     "sto": ((200,), 0.8929, -4.0, 2.0),
     "mof": ((300,), 0.8929, -4.0, 2.0),
 }
+# v2 domain randomisation of imaging conditions (calibrated on dev frame statistics only: dev crystal contrast 0.3-0.7,
+# mof ~0.2, bio ~0.08 vs 0.15-0.3 / 0.025 / 0.04 at TEM-view defaults): thickness log-uniform, defocus uniform.
+THICK_NM = {"gr": None, "bio": (30, 200), "au": (15, 150), "si": (15, 150), "sto": (20, 200), "mof": (20, 200)}
+DEFOCUS_NM = {"gr": None, "bio": (-3000, -300), "au": (-30, 10), "si": (-30, 10), "sto": (-30, 10), "mof": (-40, 10)}
+DEFAULT_THICK_NM = {"gr": 15, "bio": 30, "au": 30, "si": 30, "sto": 30, "mof": 20}  # TEM-view defaults (state())
 SPEC_P = {"gr": 0.22, "bio": 0.22, "au": 0.12, "si": 0.12, "sto": 0.12, "mof": 0.20}
 CLASSES = {"gr": ("sample", "instrument", "beam"), "bio": ("sample", "instrument", "beam"),
            "au": ("sample", "instrument"), "si": ("sample", "instrument"), "sto": ("sample", "instrument"),
@@ -86,7 +91,13 @@ def draw_params(rng, ranges, pool):
     steps_px = pool[rng.integers(0, len(pool), 4)] @ R.T * rng.choice([-1, 1], 2)
     true_nm = np.vstack([[0, 0], np.cumsum(steps_px, 0)]) * pix / 10
     p["true_nm"] = true_nm.tolist()
-    p["logged_nm"] = (true_nm + np.vstack([[0, 0], rng.normal(0, 0.02, (4, 2))])).tolist()
+    p["thickness_nm"] = None
+    if THICK_NM.get(sp) and rng.random() < 0.85:
+        p["thickness_nm"] = logu(rng, *THICK_NM[sp])
+        p["defocus_nm"] = float(rng.uniform(*DEFOCUS_NM[sp]))
+    e = rng.normal(0, 0.02, (5, 2))  # readout error of every absolute reading; the log is relative to frame 0
+    p["logged_nm"] = (true_nm + e - e[0]).tolist()
+    p["relog_done"] = True
     p["subtype"] = None
     if lab == "instrument":
         st = str(rng.choice(INSTR))
@@ -137,6 +148,7 @@ def simulate(tem, p, rng):
     sp = p["specimen"]
     tem.set(mode="tem", specimen=sp, kV=p["kV"], fov_nm=112 * p["pixel_A"] / 10, defocus_nm=p["defocus_nm"],
             dose=2 * p["dose_rate"], beam=True)
+    tem.set(thickness_nm=p.get("thickness_nm") or DEFAULT_THICK_NM[sp])
     tem.aberrations(A1=(0, 0))
     tem.fresh_specimen()
     true = np.array(p["true_nm"])
@@ -234,7 +246,7 @@ def main():
     a = ap.parse_args()
     out = Path(a.out)
     (out / "series").mkdir(parents=True, exist_ok=True)
-    (out / "config.json").write_text(json.dumps(vars(a) | {"SPEC_P": SPEC_P, "FOCUS_NM": FOCUS_NM, "ASTIG_NM": ASTIG_NM,
+    (out / "config.json").write_text(json.dumps(vars(a) | {"SPEC_P": SPEC_P, "FOCUS_NM": FOCUS_NM, "ASTIG_NM": ASTIG_NM, "THICK_NM": THICK_NM, "DEFOCUS_NM": DEFOCUS_NM,
                                                            "temview_commit": "54f8bba11a448ea0872020695580ede2923d27b8"}, indent=1))
     idx = list(range(a.start, a.start + a.n))
     jobs = [(w, idx[w::a.workers], str(out), a.seed) for w in range(a.workers)]

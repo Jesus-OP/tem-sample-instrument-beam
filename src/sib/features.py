@@ -78,7 +78,27 @@ def ring_stats(P: np.ndarray):
     return np.array(prof), np.array(aniso), np.array(npx)
 
 
-def spectral_features(f: np.ndarray) -> dict:
+def _seg_drop(x: np.ndarray, segs) -> float:
+    """Total decrease of a per-frame quantity, summed within segments (nuisance steps are not counted)."""
+    return float(sum(x[a] - x[b - 1] for a, b in segs if b - a >= 2))
+
+
+def _seg_slope(x: np.ndarray, segs) -> float:
+    """Common slope per frame with a free intercept per segment."""
+    rows, y = [], []
+    for j, (a, b) in enumerate(segs):
+        for i in range(a, b):
+            r = np.zeros(len(segs) + 1)
+            r[j], r[-1] = 1, i
+            rows.append(r)
+            y.append(x[i])
+    A = np.array(rows)
+    if np.linalg.matrix_rank(A) <= len(segs):
+        return 0.0
+    return float(np.linalg.lstsq(A, np.array(y), rcond=None)[0][-1])
+
+
+def spectral_features(f: np.ndarray, step_mask=None, segs=None) -> dict:
     Ps = [psd(a) for a in f]
     st = [ring_stats(P) for P in Ps]
     prof = np.array([s[0] for s in st])          # (5, nb)
@@ -104,15 +124,19 @@ def spectral_features(f: np.ndarray) -> dict:
         v = np.sort(P[mask])[-int(0.002 * mask.sum()) - 1:]
         peaks.append(np.log(v.sum()))
     peaks = np.array(peaks)
+    n = len(f)
+    step_mask = np.ones(n - 1, bool) if step_mask is None else step_mask
+    segs = [(0, n)] if segs is None else segs
+    c, a = chg[step_mask], achg[step_mask]
     out = {
-        "spec_chg_max": float(chg.max()), "spec_chg_med": float(np.median(chg)),
-        "spec_chg_ratio": float(chg.max() / max(np.median(chg), 1e-3)),
-        "spec_aniso_chg_max": float(achg.max()), "spec_aniso_chg_med": float(np.median(achg)),
-        "spec_hk_slope": float(np.polyfit(np.arange(5), hk, 1)[0]),
-        "spec_hk_drop": float(hk[0] - hk[-1]),
-        "spec_peak_slope": float(np.polyfit(np.arange(5), peaks, 1)[0]),
-        "spec_peak_drop": float(peaks[0] - peaks[-1]),
-        "spec_lowk_drop": float(lo_[0] - lo_[-1]),
+        "spec_chg_max": float(c.max()), "spec_chg_med": float(np.median(c)),
+        "spec_chg_ratio": float(c.max() / max(np.median(c), 1e-3)),
+        "spec_aniso_chg_max": float(a.max()), "spec_aniso_chg_med": float(np.median(a)),
+        "spec_hk_slope": _seg_slope(hk, segs),
+        "spec_hk_drop": _seg_drop(hk, segs),
+        "spec_peak_slope": _seg_slope(peaks, segs),
+        "spec_peak_drop": _seg_drop(peaks, segs),
+        "spec_lowk_drop": _seg_drop(lo_, segs),
     }
     return out, chg, achg
 
@@ -231,6 +255,11 @@ def step_vs_trend(c: np.ndarray) -> dict:
 
 
 # ----------------------------------------------------------------------------------------------- all
+def nuisance_steps(meta: dict, n: int) -> set:
+    """Steps (k means frame k-1 -> k) excluded from step statistics. See extract()."""
+    return {2} if meta.get("specimen") == "bio" and n >= 3 else set()
+
+
 def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int | None = None,
             return_aux: bool = False) -> dict:
     f = np.asarray(frames, np.float64)
@@ -254,6 +283,26 @@ def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int 
     c_log = np.array([regs[(k - 1, k)].chi2_logged if k > 1 else regs[(0, 1)].chi2_logged for k in range(1, n)])
     shifts = np.vstack([[0, 0]] + [regs[(0, k)].shift for k in range(1, n)])
 
+    # Nuisance steps (declared): every challenge bio series, in all classes, changes at step 1->2 (dev: chi2 7-15,
+    # high-k power x2-10, then flat). We do not count that step in bio step statistics; a real change at that step
+    # in bio is therefore invisible to us (a stated limitation).
+    nuis = nuisance_steps(meta, n)
+    step_mask = np.array([k not in nuis for k in range(1, n)])
+    if not step_mask.any():
+        step_mask[:] = True
+    cuts = [0] + sorted(nuis) + [n]
+    segs = [(a, b) for a, b in zip(cuts[:-1], cuts[1:]) if b > a]
+    # pairs (segment start, k) replace (0, k) when a nuisance step splits the series
+    zero_pairs = [(a, k) for a, b in segs for k in range(a + 1, b)]
+    for pr in zero_pairs:
+        if pr not in regs:
+            regs[pr] = register_pair(f[pr[0]], f[pr[1]], p_log[pr[1]] - p_log[pr[0]], pix, search_px=10)
+    c_zero = np.array([regs[pr].chi2_best for pr in zero_pairs]) if zero_pairs else c_cons
+    zx = np.array([pr[1] - pr[0] for pr in zero_pairs]) if zero_pairs else np.arange(1, n)
+    c_cons_all = c_cons.copy()
+    c_cons = c_cons[step_mask]
+    c_log = c_log[step_mask]
+
     feats = {}
     feats.update({
         "reg_res_max_z": float(max(res0.max(), resc.max()) / sig_px),
@@ -268,7 +317,7 @@ def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int 
     feats.update({
         "chi_cons_max": float(lc.max()), "chi_cons_min": float(lc.min()), "chi_cons_med": float(np.median(lc)),
         "chi_cons_range": float(lc.max() - lc.min()),
-        "chi_zero_slope": float(np.polyfit(np.arange(1, n), lz, 1)[0]) if n > 2 else 0.0,
+        "chi_zero_slope": float(np.polyfit(zx, lz, 1)[0]) if len(set(zx.tolist())) > 1 else 0.0,
         "chi_zero_max": float(lz.max()),
         "chi_zero_minus_cons": float(lz[-1] - np.median(lc)),
     })
@@ -279,15 +328,15 @@ def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int 
         r = regs[(i, k)] if (i, k) in regs else regs[(0, 1)]
         crop = int(np.ceil(np.abs(r.shift).max())) + 3
         trimmed.append(masked_chi2(f[i], fshift(f[k], *r.shift), crop, trim=0.01)[0])
-    lt = np.log(np.maximum(trimmed, 1e-3))
+    lt = np.log(np.maximum(np.array(trimmed)[step_mask], 1e-3))
     feats.update({"chi_trim_max": float(lt.max()), "chi_trim_med": float(np.median(lt)),
                   "chi_trim_range": float(lt.max() - lt.min())})
-    sf, schg, sachg = spectral_features(f)
+    sf, schg, sachg = spectral_features(f, step_mask, segs)
     feats.update(sf)
     df, H, C = detector_features(f, shifts, cpp)
     feats.update(df)
     if n >= 3:
-        tm = step_vs_trend(c_cons)
+        tm = step_vs_trend(c_cons) if len(c_cons) >= 2 else {"best": "flat", "onset": 1, "spike_gap": 0.0, "trend_slope": 0.0}
         feats.update({"tmp_is_spike": float(tm["best"] == "spike"), "tmp_is_trend": float(tm["best"] == "trend"),
                       "tmp_spike_gap": tm["spike_gap"], "tmp_trend_slope": tm["trend_slope"]})
         onset = tm["onset"]
@@ -296,7 +345,7 @@ def extract(frames: np.ndarray, stage_nm: np.ndarray, meta: dict, n_frames: int 
         onset = 1
     feats.update({f"pri_{k}": v for k, v in prior_features(meta).items()})
     if return_aux:
-        aux = dict(chi_cons=c_cons.tolist(), chi_zero=c_zero.tolist(), chi_trim=list(map(float, trimmed)),
+        aux = dict(chi_cons=c_cons_all.tolist(), step_mask=step_mask.tolist(), chi_zero=c_zero.tolist(), chi_trim=list(map(float, trimmed)),
                    res0_px=res0.tolist(), shifts=shifts.tolist(), spec_chg=schg.tolist(), spec_aniso_chg=sachg.tolist(),
                    onset_guess=onset)
         return feats, aux

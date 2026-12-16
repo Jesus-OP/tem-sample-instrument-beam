@@ -88,45 +88,95 @@ def masked_chi2(a: np.ndarray, b_shifted: np.ndarray, crop: int, trim: float = 0
     return float(z2.mean()), z
 
 
+def chi2_int_map(a: np.ndarray, b: np.ndarray, margin: int = 1, min_px: int = 400):
+    """chi2/px (fitted scale) of a vs b moved by every integer shift, via FFT correlations of overlap sums.
+
+    Returns an array C of shape (2n-1, 2n-1) with C[dy + n - 1, dx + n - 1]. Identical in definition to
+    chi2_int() except that the margin is applied to the full frames (not to each overlap)."""
+    n0, n1 = a.shape
+    if margin:
+        a = a[margin:-margin, margin:-margin]
+        b = b[margin:-margin, margin:-margin]
+    m0, m1 = a.shape
+    P0, P1 = 2 * m0, 2 * m1
+    fa = lambda x: np.fft.rfft2(x, (P0, P1))
+    one = np.ones_like(a)
+    A, A2, B, B2, O = fa(a), fa(a * a), fa(b), fa(b * b), fa(one)
+    corr = lambda X, Y: np.fft.irfft2(X * np.conj(Y), (P0, P1))  # sum_i x[i] y[i - d]
+    SAB, SA, SA2 = corr(A, B), corr(A, O), corr(A2, O)
+    SB, SB2, N = corr(O, B), corr(O, B2), np.rint(corr(O, O))
+    idx0 = np.r_[P0 - (m0 - 1):P0, 0:m0]
+    idx1 = np.r_[P1 - (m1 - 1):P1, 0:m1]
+    g = lambda X: X[np.ix_(idx0, idx1)]
+    SAB, SA, SA2, SB, SB2, N = map(g, (SAB, SA, SA2, SB, SB2, N))
+    with np.errstate(all="ignore"):
+        sc = SA / np.maximum(SB, 1e-9)
+        r = SA2 - 2 * sc * SAB + sc * sc * SB2
+        v = SA / N + sc * sc * SB / N
+        C = r / N / v
+    C[N < min_px] = np.inf
+    # pad to (2n-1) indexing with the original n (margin removed shrinks the range by 2*margin)
+    out = np.full((2 * n0 - 1, 2 * n1 - 1), np.inf)
+    o0, o1 = n0 - m0, n1 - m1
+    out[o0:o0 + C.shape[0], o1:o1 + C.shape[1]] = C
+    return out
+
+
 def register_pair(a: np.ndarray, b: np.ndarray, logged: np.ndarray, pixel_A: float, search_px: int = 12,
-                  sub_range: float = 1.0, sub_step: float = 0.1, crop: int | None = None) -> PairReg:
+                  crop: int | None = None) -> PairReg:
     """Find the shift of b that best matches a, near the stage-log prediction and anywhere within search_px.
 
-    1. Integer grid within +-search_px of round(logged): chi2 with a fitted scale.
-    2. The near optimum is the best integer shift within max(1, 3 sigma_stage) px of the log.
-    3. Sub-pixel refinement of the near optimum with Fourier shifts on a grid of sub_step.
+    1. Integer chi2 map (FFT) within +-search_px of round(logged).
+    2. Near optimum: best integer shift within max(1, 3 sigma_stage) (+0.71) px of the log.
+    3. Sub-pixel refinement of the near optimum: 3x3 grids at 0.5, 0.25, 0.1 px steps (Fourier shifts).
     """
     logged = np.asarray(logged, float)
+    n = a.shape[0]
     tol = max(1.0, 3 * STAGE_SIGMA_NM * 10 / pixel_A)
     c0 = np.round(logged).astype(int)
-    best_near, best_far = (np.inf, c0), (np.inf, c0)
-    for dy in range(c0[0] - search_px, c0[0] + search_px + 1):
-        for dx in range(c0[1] - search_px, c0[1] + search_px + 1):
-            v, _ = chi2_int(a, b, dy, dx)
-            if v < best_far[0]:
-                best_far = (v, np.array([dy, dx]))
-            if np.hypot(dy - logged[0], dx - logged[1]) <= tol + 0.71 and v < best_near[0]:
-                best_near = (v, np.array([dy, dx]))
+    C = chi2_int_map(a, b)
+    dys = np.arange(c0[0] - search_px, c0[0] + search_px + 1)
+    dxs = np.arange(c0[1] - search_px, c0[1] + search_px + 1)
+    DY, DX = np.meshgrid(dys, dxs, indexing="ij")
+    ok = (np.abs(DY) < n) & (np.abs(DX) < n)
+    vals = np.full(DY.shape, np.inf)
+    vals[ok] = C[DY[ok] + n - 1, DX[ok] + n - 1]
+    jf = np.unravel_index(np.argmin(vals), vals.shape)
+    far = (vals[jf], np.array([DY[jf], DX[jf]]))
+    near_m = np.hypot(DY - logged[0], DX - logged[1]) <= tol + 0.71
+    vn = np.where(near_m, vals, np.inf)
+    jn = np.unravel_index(np.argmin(vn), vn.shape)
+    near = (vn[jn], np.array([DY[jn], DX[jn]]))
+    if not np.isfinite(near[0]):
+        near = (np.inf, c0)
     if crop is None:
         crop = int(np.ceil(np.abs(logged).max())) + search_px // 2 + 3
-        crop = min(crop, a.shape[0] // 2 - 10)
-    start = best_near[1].astype(float)
-    best = (np.inf, start)
-    grid = np.arange(-sub_range, sub_range + 1e-9, sub_step * 2.5)
-    for ddy in grid:
-        for ddx in grid:
-            s = start + (ddy, ddx)
-            v, _ = masked_chi2(a, fshift(b, *s), crop)
-            if v < best[0]:
-                best = (v, s)
-    start = best[1]
-    grid = np.arange(-sub_step * 2, sub_step * 2 + 1e-9, sub_step)
-    for ddy in grid:
-        for ddx in grid:
-            s = start + (ddy, ddx)
-            v, _ = masked_chi2(a, fshift(b, *s), crop)
-            if v < best[0]:
-                best = (v, s)
-    chi_log, _ = masked_chi2(a, fshift(b, *logged), crop)
-    return PairReg(shift=best[1], logged=logged, chi2_best=best[0], chi2_logged=chi_log,
-                   chi2_int_near=best_near[0], chi2_int_far=best_far[0], far_shift=best_far[1])
+        crop = min(crop, n // 2 - 10)
+    cache = {}
+
+    def ev(sh):
+        key = (round(sh[0], 3), round(sh[1], 3))
+        if key not in cache:
+            cache[key] = masked_chi2(a, fshift(b, *sh), crop)[0]
+        return cache[key]
+
+    best = np.asarray(near[1], float)
+    bv = ev(best)
+    for step in (0.5, 0.25, 0.1):
+        improved = True
+        while improved:
+            improved = False
+            for ddy in (-step, 0, step):
+                for ddx in (-step, 0, step):
+                    s_ = best + (ddy, ddx)
+                    if np.hypot(*(s_ - near[1])) > 1.5:
+                        continue
+                    v = ev(s_)
+                    if v < bv - 1e-12:
+                        bv, best_new = v, s_
+                        improved = True
+            if improved:
+                best = best_new
+    chi_log = ev(logged)
+    return PairReg(shift=best, logged=logged, chi2_best=bv, chi2_logged=chi_log,
+                   chi2_int_near=near[0], chi2_int_far=far[0], far_shift=far[1])

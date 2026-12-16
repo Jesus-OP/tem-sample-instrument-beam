@@ -21,10 +21,17 @@ sys.path.insert(0, str(ROOT / "src"))
 
 def _job(item):
     from sib.features import extract
-    path, meta, extra, n_frames = item
+    path, meta, extra, n_frames = item[:4]
+    relog = item[4] if len(item) > 4 else None
     try:
         d = np.load(path)
-        feats, aux = extract(d["frames"], d["stage_nm"], meta, n_frames=n_frames, return_aux=True)
+        stage = d["stage_nm"].astype(float)
+        if relog is not None:
+            # stage readout error on every absolute reading, log relative to the first (README: ~0.02 nm):
+            # generator v1/v2 drew e_k for k>=1 only; subtracting a common e_0 gives e_k - e_0 (declared fix).
+            e0 = np.random.default_rng(relog).normal(0, 0.02, 2)
+            stage[1:] -= e0
+        feats, aux = extract(d["frames"], stage, meta, n_frames=n_frames, return_aux=True)
         row = {**extra, **feats, "aux": json.dumps(aux)}
     except Exception as e:  # report, do not crash the pool
         row = {**extra, "error": repr(e)}
@@ -58,7 +65,7 @@ def sim_items(folder: Path, n_frames, limit=None):
         extra = dict(case=d["name"], split="sim", specimen=d["specimen"], label=d["label"],
                      subtype=d.get("subtype") or "", onset=d.get("onset", -1) if d.get("onset") is not None else -1,
                      visibility=d.get("visibility"), contrast=d.get("contrast"))
-        out.append((str(folder / "series" / f"{d['name']}.npz"), meta, extra, n_frames))
+        out.append((str(folder / "series" / f"{d['name']}.npz"), meta, extra, n_frames, None if d.get("relog_done") else int(d["seed"]) + 7_000_000))
     return out
 
 
