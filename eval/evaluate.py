@@ -56,6 +56,18 @@ def main():
     sim = load_sim([ROOT / p for p in a.sim], a.min_vis)
     print(f"sim n={len(sim)}  ", sim.label.value_counts().to_dict())
     res = {}
+    # 0. rules calibrated on synthetic
+    from sib import rules
+    for pf in (False, True):
+      for q in (0.95, 0.99, 0.995):
+        thr = rules.calibrate(sim, q)
+        pred, why = rules.predict(dev, thr, physics_first=pf)
+        res[f"rules_pf{int(pf)}_q{q}"] = score_block(dev, pred, f"rules physics_first={pf} q={q}")
+        if q == 0.99:
+            print(confusion(dev, pred))
+            for c, sp, t, p_, w in zip(dev.case, dev.specimen, dev.label, pred, why):
+                if t != p_:
+                    print(f"   {c} {sp} {t} -> {p_}: {w}")
     # 1. synthetic-only models
     for kind in ("hgb", "logreg"):
         for ab, cols in ABLATIONS.items():

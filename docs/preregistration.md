@@ -28,3 +28,9 @@ The final submission is produced by the selected candidate retrained on its full
 
 ## Ablations reported regardless of outcome
 No priors (image only), no detector test, no spectral features, no registration/χ², plus `det_mean_excess_z`. Frames-needed curve (2-5 frames). Agent vs classifier.
+
+## v1 amendment (17 Dec 2026, ~01:25 Madrid, before any final selection)
+- Added to family 1 a **physics-first** variant of the rules: for beam-sensitive specimens in a damaging regime (graphene knock-on p > 0.5, or accumulated dose ≥ Dc/2, i.e. radiolysis q ≥ 1 − e^(−1/2)), answer `beam` unless there is an instrument signature (detector defect, unlogged drift, or a step/anisotropy change), *before* the null test. Rationale: a null test at this signal-to-noise cannot show that a damaging dose did nothing.
+- **Disclosure:** this variant was written after seeing that the plain rules miss the three dev bio beam cases with the v2 synthetic set. The Dc/2 threshold is physically motivated (half the critical dose) but it also falls between the dev bio dose rates of the two groups (0.9 vs 1.5 e/Å²/s). Its dev score is therefore optimistic.
+- Rule thresholds q fixed at **0.99** (nominal 1% false-alarm per statistic) for the first submission; q = 0.95 scored one case better on dev and is not selected for that reason.
+- First submission (`submission/predictions.csv`): physics-first rules, q = 0.99, calibrated on synthetic v1+v2.

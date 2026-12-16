@@ -44,7 +44,7 @@ def calibrate(sim: pd.DataFrame, q: float = 0.99) -> dict:
     return thr
 
 
-def decide(r: pd.Series, thr: dict) -> tuple[str, str]:
+def decide(r: pd.Series, thr: dict, physics_first: bool = False) -> tuple[str, str]:
     sp = r["specimen"]
     if sp == "mof":
         return "beam", "material fact: UiO-66 only occurs as beam damage"
@@ -54,14 +54,20 @@ def decide(r: pd.Series, thr: dict) -> tuple[str, str]:
         return "instrument", f"unlogged drift (far-shift gain {r['reg_far_gain_max']:.2f}, residual {r['reg_res_max_z']:.1f} sigma)"
     nt = thr["null"].get(sp, {})
     exceed = {c: r[c] / nt[c] for c in NULL_STATS if c in nt and nt[c] > 0 and r[c] > nt[c]}
+    damage = (r["pri_knockon_p"] > 0.5) or (r["pri_radiolysis_q"] >= RADIOLYSIS_Q)
+    knob = (r["tmp_spike_gap"] > thr["spike_gap"] and bool(exceed)) or (
+        "spec_aniso_chg_max" in exceed and exceed["spec_aniso_chg_max"] > thr["aniso_ratio"])
+    if physics_first and damage and r["pri_beam_resistant"] < 0.5:
+        # the null test cannot prove that a damaging dose did nothing at this signal-to-noise
+        if knob:
+            return "instrument", "step-like or anisotropy change on top of a damaging dose"
+        return "beam", (f"damaging dose (knock-on p {r['pri_knockon_p']:.2f}, radiolysis q {r['pri_radiolysis_q']:.2f}) "
+                        f"and no instrument signature")
     if not exceed:
         return "sample", "passes the null test: registered frames agree within synthetic sample-only limits"
     why = ", ".join(f"{c} x{v:.1f}" for c, v in exceed.items())
     if r["pri_beam_resistant"] > 0.5:
         return "instrument", f"change ({why}) in a beam-resistant specimen"
-    damage = (r["pri_knockon_p"] > 0.5) or (r["pri_radiolysis_q"] >= RADIOLYSIS_Q)
-    knob = (r["tmp_spike_gap"] > thr["spike_gap"]) or ("spec_aniso_chg_max" in exceed and
-                                                      exceed["spec_aniso_chg_max"] > thr["aniso_ratio"])
     if damage and not knob:
         return "beam", f"change ({why}) that keeps going, with a damaging dose (knock-on p {r['pri_knockon_p']:.2f}, radiolysis q {r['pri_radiolysis_q']:.2f})"
     if damage and knob:
@@ -69,6 +75,6 @@ def decide(r: pd.Series, thr: dict) -> tuple[str, str]:
     return "instrument", f"change ({why}) without a damaging dose"
 
 
-def predict(df: pd.DataFrame, thr: dict):
-    out = [decide(r, thr) for _, r in df.iterrows()]
+def predict(df: pd.DataFrame, thr: dict, physics_first: bool = False):
+    out = [decide(r, thr, physics_first) for _, r in df.iterrows()]
     return np.array([o[0] for o in out]), [o[1] for o in out]
