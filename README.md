@@ -104,6 +104,7 @@ The frames-needed analysis needs features on the first n frames: `python scripts
 ## Limits
 - With 30 dev cases the CIs are ±15 points. The submitted 89.0 includes a principle adopted after seeing dev errors. Several later configurations score higher (92-98), but they were chosen after seeing dev, so we report them and do not submit them.
 - The submitted rules still call crystal `sample` cases with sub-pixel moves "instrument" (3 of their 4 dev errors). The distilled CNN fixes these, but it was not pre-registered.
+- Per-case uncertainty: `submission/predictions_explained.csv` has a pre-registered `not_sure` flag (conformal set or agent disagreement). On dev it is only weakly informative: it flags 12/30 and catches 2 of the 4 rule errors.
 - Two properties of the challenge data are generation artifacts: every apoferritin series changes at step 1→2, and frame means equal `counts_per_px` except in detector-defect series. We masked the first and never used the second.
 
 Code under MIT (our code only). The challenge kit and TEM-view are not redistributed.
