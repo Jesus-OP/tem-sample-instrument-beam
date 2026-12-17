@@ -114,6 +114,10 @@ The frames-needed analysis needs features on the first n frames: `python scripts
 - Two properties of the challenge data are generation artifacts: every apoferritin series changes at step 1→2, and a simple per-frame statistic leaks one instrument subtype (details shared only privately with the organizers). We masked the first and never used the second.
 
 ## AI assistance
-Claude (Anthropic) is the agent evaluated above. Claude also reviewed this repository on 17 Dec 2026, wrote `eval/metadata_only.py` and the `metadata_beam` figure, and revised the README, summary, slides and narration.
+We used AI heavily and declare it in full:
+- **Claude Code (Claude Opus 5.5) was our main coding assistant throughout.** Under our direction it wrote most of the code in this repository (features, simulator pipeline, classifiers, evaluation, agent, figures and slides scripts), ran the experiments, and drafted the documentation, slides and narration. The team set the goals, the validation rules and the pre-registration, made the design decisions, and checked the results and the text.
+- **The Claude agent** (`agent/`, Claude Sonnet 5.5 and Opus 5.5 through the Claude API) is one of the methods evaluated above, with its cost reported.
+- **Outside review (17 Dec 2026).** A separate Claude session reviewed the repository. It corrected overstated claims, wrote `eval/metadata_only.py` and the `metadata_beam` figure, and revised the README, summary, slides and narration. Every number it introduced was re-run and reproduced before merging.
+- The physics constants come from the cited literature (`docs/literature.md`) and from TEM-view's public source code.
 
 Code under MIT (our code only). The challenge kit and TEM-view are not redistributed.
