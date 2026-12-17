@@ -63,7 +63,10 @@ def facts_mask(specimen):
 
 
 def train(X, S, Y, seed, dev, epochs=25, soft=True):
+    torch.backends.cudnn.deterministic = True  # reproducible seeds (first run was not: seed 1 gave 83.8 then 67.5)
+    torch.backends.cudnn.benchmark = False
     torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
     np.random.seed(seed)
     mu, sd = S.mean(0), S.std(0) + 1e-6
     net = Student().to(dev)
@@ -100,6 +103,7 @@ def main():
     ap.add_argument("--pool", default="v3pool")
     ap.add_argument("--epochs", type=int, default=25)
     ap.add_argument("--out", default="results/teacher_student.json")
+    ap.add_argument("--extra-seeds", type=int, default=0, help="also report single students for seeds 3..3+n (stability)")
     a = ap.parse_args()
     dev_t = "cuda" if torch.cuda.is_available() else "cpu"
     ch = pd.read_csv(RAW / "feat_challenge.csv")
@@ -116,7 +120,9 @@ def main():
         res[name] = {"all": s["all"], "contested": s["contested"], "final": s["final"], "ci": ci["final"]}
         print(f"{name:45s} all {s['all']:5.1f} contested {s['contested']:5.1f} final {s['final']:5.1f} [{ci['final'][0]:.1f}, {ci['final'][1]:.1f}]", flush=True)
 
-    rep("teacher (logistic, features)", ORIGINS[apply_facts(teacher.proba(devdf), devdf).argmax(1)])
+    teacher_pred = ORIGINS[apply_facts(teacher.proba(devdf), devdf).argmax(1)]
+    rep("teacher (logistic, features)", teacher_pred)
+    preds = {"case": list(devdf.case), "teacher": list(teacher_pred)}
     pool = load_sim([RAW / SETS[a.pool]])
     Xp, Sp, casep, spp, labp = load_stack(RAW / f"stack_{a.pool}.npz")
     pool = pool.set_index("case").loc[list(casep)].reset_index()
@@ -132,6 +138,25 @@ def main():
             Ps.append(P)
             rep(f"{tag} seed {seed}", ORIGINS[P.argmax(1)])
         rep(f"{tag} mean of 3 seeds", ORIGINS[np.mean(Ps, 0).argmax(1)])
+        key = "student" if soft else "student_control"
+        Pm = np.mean(Ps, 0)
+        preds[key] = list(ORIGINS[Pm.argmax(1)])
+        for j, o in enumerate(ORIGINS):
+            preds[f"{key}_p_{o}"] = Pm[:, j].round(4).tolist()
+        # post-hoc, declared: the same dose principle as the rules, imposed on the student's probabilities
+        from v3_eval import impose
+        pi = impose(Pm, devdf)
+        preds[f"{key}_principle"] = list(pi)
+        rep(f"{tag} + dose principle (post-hoc)", pi)
+    pd.DataFrame(preds).to_csv(ROOT / "results" / "student_dev_predictions.csv", index=False)
+    if a.extra_seeds:
+        finals = []
+        for seed in range(3, 3 + a.extra_seeds):
+            net, mu, sd = train(Xp, Sp, Psoft, seed, dev_t, a.epochs, True)
+            p_ = ORIGINS[predict(net, mu, sd, Xd, Sd, spd, dev_t).argmax(1)]
+            finals.append(official(t, list(p_), sp)["final"])
+        res["single_student_extra_seeds_final"] = finals
+        print("single students, extra seeds: final", [round(x, 1) for x in finals], "median", round(float(np.median(finals)), 1))
     (ROOT / a.out).write_text(json.dumps(res, indent=1, default=float))
 
 
