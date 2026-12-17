@@ -2,36 +2,39 @@
 
 MicHackathon 3 · Challenge 1.10. Five TEM frames taken 2 s apart, the stage log and the acquisition metadata. Is the change between frames the **sample** (only the logged stage moves), the **instrument** (focus or astigmatism step, unlogged drift, detector defect) or the **beam** (radiolysis, knock-on)?
 
-**Submission:** `submission/predictions.csv` (60 test cases). It comes from pre-registered, physics-first rules calibrated only on simulated series. `submission/predictions_explained.csv` gives every test case a reason, an artifact kind and an onset frame.
+**Submission:** `submission/predictions.csv` (60 test cases). It comes from physics-first rules whose thresholds are calibrated on simulated series; the dose principle was added after seeing errors on the labelled cases (disclosed below). `submission/predictions_explained.csv` gives every test case a reason, an artifact kind and an onset frame.
 
-## Main finding: the beam class is set by the dose, not by what the image shows
+## Main finding: metadata identify the beam cases; images are needed for sample vs instrument
 
-At these signal-to-noise levels, frames do not reveal whether a damaging dose did anything. We tested this in three ways:
-- **Image evidence alone tops out near 80.** Every model trained only on simulated images, without a dose prior, scores at most 82 on dev (best: a distilled CNN).
-- **The simulator puts the boundary somewhere else.** We regenerated training data with TEM-view's own damage physics and labelled a series `beam` when its damage was detectable at 5σ. For apoferritin, that boundary falls at ~0.45 e⁻/Å²/s. The challenge labels call 0.9 "not beam" and 1.5 "beam".
-- **The labels follow the literature.** They match the cryo-EM critical-dose convention (dose ≥ Dc/2, Dc ≈ 20 e⁻/Å² for cold proteins; Grant & Grigorieff 2015) and the graphene knock-on threshold (~86 kV; Meyer et al. 2012).
+**Specimen, voltage and dose alone identify every labelled beam case (10 of 10, no false alarm), without reading a pixel** (`python eval/metadata_only.py`). The rule: UiO-66 (challenge README), graphene above the knock-on threshold (~86 kV; Meyer et al. 2012), or a dose ≥ Dc/2 (Dc ≈ 20 e⁻/Å² for cold proteins; Grant & Grigorieff 2015). All 20 `beam` calls in our submission coincide with it. What the images decide is **sample vs instrument**, where the submitted rules get **16 of 20**.
+
+![metadata and the beam class](figures/metadata_beam.png)
+
+- **The data cannot say which convention set the labels.** Graphene occurs only at 80 or 200 kV, and none of the 21 public apoferritin cases has a dose rate between 0.91 and 1.505 e⁻/Å²/s. The score is therefore flat for critical doses of 15-20 e⁻/Å² and knock-on thresholds of 82-94 kV (`results/sensitivity.csv`) because no case lies there. That is not evidence of robustness.
+- **Damage is not invisible.** In our v3 simulations, apoferritin damage is detectable at 5σ in every series above ~0.9 e⁻/Å²/s, and all labelled beam cases lie above that (figure below). That test compares a damaged image with a fresh one at the same position. Our own image statistics do not recover the damage reliably from the five frames, which is a limit of our measurements.
+- **The labels are not the simulator's detectability limit** either: that limit falls at ~0.45 e⁻/Å²/s, and cases at 0.9 are labelled "not beam".
 
 ![dose boundary](figures/dose_boundary.png)
 
-Rules that combine simulator-calibrated image tests with this literature prior score **89.0** on dev. The score is the same for every critical dose in the literature range (15-20 e⁻/Å²) and for knock-on thresholds of 82-94 kV (`results/sensitivity.csv`), so it does not depend on a finely tuned constant. Caveat: we added the dose principle after seeing the dev errors of the image-only rules (69.6). We disclose this everywhere.
-
 ## Results on the 30 labelled dev cases
 
-Official metric: the mean of macro-F1 on all cases and on the contested specimens (graphene and apoferritin). Brackets are 95% stratified bootstrap CIs. **One dev case moves the score by 3-7 points.**
+Official metric: the mean of macro-F1 on all cases and on the contested specimens (graphene and apoferritin). Brackets are 95% stratified bootstrap CIs. **One dev case moves the score by 3-7 points.** S/I = correct among the 20 sample and instrument cases.
 
-| Method | Dose prior | final [95% CI] |
-|---|---|---|
-| Public baseline | no | 51.2 [30, 70] |
-| Rules, Poisson null test first | no | 69.6 [49, 86] |
-| Logistic regression, trained on 7000 simulated series | no | 78.7 [58, 94] |
-| Student CNN distilled from a physics-feature teacher (simulated data only) | no | **82.1** [62, 98] |
-| **Rules, physics first (submitted)** | yes* | **89.0** [72, 98] |
-| Claude agent with our tools (Sonnet 5.5, 3 runs) | yes* | 86.9 [69, 97] |
-| Claude agent + digital-twin experiments (3 runs) | yes* | 86.9 [69, 97] |
-| Hybrid rules + agent (pre-registered) | yes* | 84.8 [66, 95] |
-| Student CNN + dose principle (post-hoc, not a candidate) | yes** | 98.3 [95, 100] |
+| Method | Receives the dose | Dose principle* | final [95% CI] | S/I |
+|---|---|---|---|---|
+| Public baseline | no | no | 51.2 [30, 70] | |
+| Metadata only, no image (rest = `sample`) | yes | yes | 55.6 [50, 59] | 10/20 |
+| Public baseline + the same metadata beam rule (post hoc) | yes | yes | 62.4 [47, 78] | 10/20 |
+| Rules, Poisson null test first | yes | no | 69.6 [49, 86] | |
+| Logistic regression, trained on 7000 simulated series | yes (78.7 without it too) | no | 78.7 [58, 94] | |
+| Student CNN distilled from a physics-feature teacher (simulated data only) | yes | no | 82.1 [62, 98] | 16/20 |
+| **Rules, physics first (submitted)** | yes | yes | **89.0** [72, 98] | **16/20** |
+| Claude agent with our tools (Sonnet 5.5, 3 identical runs) | yes | yes | 86.9 [69, 97] | 15/20 |
+| Claude agent + digital-twin experiments (3 runs) | yes | yes | 86.9 [69, 97] | |
+| Hybrid rules + agent (pre-registered) | yes | yes | 84.8 [66, 95] | |
+| Student CNN + dose principle (post-hoc, not a candidate) | yes | yes** | 98.3 [95, 100] | |
 
-\* principle added after seeing the dev errors. \*\* combination chosen after seeing dev errors.
+\* "dose ≥ Dc/2 or above the knock-on threshold → `beam`, unless there is an instrument signature"; added after seeing the dev errors. \*\* combination chosen after seeing dev errors.
 
 ![scoreboard](figures/scoreboard_dev.png)
 
@@ -49,15 +52,15 @@ Official metric: the mean of macro-F1 on all cases and on the contested specimen
 ![chi2](figures/chi2_per_step.png)
 
 ## Digital twin and distillation
-- **7000 simulated series (v1, v2)** from TEM-view, the public simulator behind the data, plus our own detector-defect model, metadata ranges taken from the 90 public cases, and thickness and defocus randomised. We never searched for seeds or reproduced test series.
+- **7000 simulated series (v1, v2)** from TEM-view, the public simulator behind the data, plus our own detector-defect model, metadata ranges widened from the 30 labelled cases, stage moves resampled from the 90 public logs (no labels), and thickness and defocus randomised. We never searched for seeds or reproduced test series.
 - **v3 (3540 + 3537 series).** The beam is on in every class, and the label `beam` comes from the simulator's own dose-dependent damage, using a 5σ detectability rule fixed in advance. A classifier trained on v3 learns dose (standardised weight 2.4, against 0.05 on v1+v2), but it learns the simulator's boundary, not the labels' (figure above).
-- **Teacher-student (P3b).** A logistic teacher on the physics features soft-labels a new pool of v3 series. A small CNN student learns from those labels, using registered stacks (Poisson z-maps of consecutive differences) plus the prior scalars. The student scores 82.1 (median single seed 81.9, range 67.5-87.8). That beats its teacher (71.7) and the same CNN trained on the simulator's true labels (66.7). It gets all six dev crystal `sample` cases right, which are exactly the failures of the scalar χ² rules. The 60 test series were never used, not even unlabelled.
+- **Teacher-student (P3b).** A logistic teacher on the physics features soft-labels a new pool of v3 series. A small CNN student learns from those labels, using registered stacks (Poisson z-maps of consecutive differences) plus the prior scalars. The student scores 82.1 (median single seed 81.9, range 67.5-87.8). That is above its teacher (71.7) and the same CNN trained on the simulator's true labels (66.7), but against the teacher it is only three cases gained and one lost. The scalars include the dose rate. It gets all six dev crystal `sample` cases right, which are exactly the failures of the scalar χ² rules. The student never saw the 60 test series, not even unlabelled.
 
 ## The Claude agent (`agent/`)
 Claude gets the same measurements as tools (`register_to_stage`, `null_test`, `frame_of_reference_test`, `spectral_summary`, `temporal_model`, `physics_prior`, `literature`, `look`). It returns a label, confidence, onset frame, artifact kind and rationale. Full traces are in `results/agent_traces/`.
-- **It does not beat the rules** (86.9 vs 89.0). Without the priors it scores 70.3; without images, 86.9. It reasons from the physics and the numbers.
+- **With 30 cases it is indistinguishable from the rules** (86.9 vs 89.0): they differ on 5 cases, 2 in favour of the agent and 3 in favour of the rules. The prompt includes the same dose principle, so it is not an independent method. Without the priors it scores 70.3; without images, 86.9: it rarely asks to see them.
 - **Digital-twin experiments (P4b).** With `simulate_hypothesis`, Claude proposes a cause, onset and magnitude, simulates the series in TEM-view with the case's metadata and stage log, and compares. This gave 84.8 / 86.9 / 88.8 over three runs: no gain. Picking the hypothesis whose simulation matched best would be right only 49% of the time. Real series contain differences the twin lacks, so hypotheses that add a change always fit better. A calibrated likelihood would need ~10× more simulations.
-- **Its confidence is an honest "not sure".** AUROC of confidence for correctness is 0.66-0.84 across runs. With confidence ≥ 0.8 it is right 88-100% of the time (`results/agent_confidence.csv`).
+- **Its confidence is moderately informative.** AUROC of confidence for correctness is 0.66-0.84 across runs. With confidence ≥ 0.8 it is right 88-100% of the time in the v1 and digital-twin runs (75-100% across all 13 runs) (`results/agent_confidence.csv`).
 - Cost: $0.25-0.82 per 30 cases (Sonnet), $0.67-1.37 (Opus).
 
 ## Honest uncertainty and early stopping
@@ -85,7 +88,7 @@ foreach ($s in "v1","v2","v3","v3pool") { python scripts/extract_features.py --s
 python scripts/extract_features.py --set challenge --out results/raw/feat_challenge.csv
 python scripts/make_predictions.py --sim results/raw/feat_v1.csv --sim results/raw/feat_v2.csv   # the submission
 python eval/evaluate.py --sim results/raw/feat_v1.csv --sim results/raw/feat_v2.csv --out results/eval_v1v2.json
-python eval/v3_eval.py; python eval/sensitivity.py
+python eval/v3_eval.py; python eval/sensitivity.py; python eval/metadata_only.py
 python scripts/make_stacks.py --feat results/raw/feat_challenge.csv --dev --out results/raw/stack_dev.npz
 python scripts/make_stacks.py --feat results/raw/feat_v3pool.csv --series sim_data/v3pool/series --out results/raw/stack_v3pool.npz
 python eval/teacher_student.py --teacher-sets v3 --pool v3pool --epochs 25 --extra-seeds 7
@@ -102,9 +105,15 @@ The frames-needed analysis needs features on the first n frames: `python scripts
 - `docs/issues_to_organizers.md`: two data-generation artifacts, filed as [issue 1](https://github.com/Advanced-EM/TEM-view-hackathon-2026/issues/1) and [issue 2](https://github.com/Advanced-EM/TEM-view-hackathon-2026/issues/2).
 
 ## Limits
+- **Dev is not an untouched test.** The simulator's metadata ranges, contrast and detector-defect parameters were set from the labelled cases, the dose principle came after seeing dev errors, and about 70 configurations were scored on dev.
+- **Use of unlabelled test data.** No test label was available or used. The simulator resamples stage moves from all 90 public logs, and the apoferritin step 1→2 was masked after also looking at the unlabelled series (clarification in `docs/preregistration.md`).
+- **Expect less than 89 on test.** The rules call 7 of the 8 SrTiO₃ test series instrument, and both labelled SrTiO₃ `sample` cases are known false alarms.
 - With 30 dev cases the CIs are ±15 points. The submitted 89.0 includes a principle adopted after seeing dev errors. Several later configurations score higher (92-98), but they were chosen after seeing dev, so we report them and do not submit them.
 - The submitted rules still call crystal `sample` cases with sub-pixel moves "instrument" (3 of their 4 dev errors). The distilled CNN fixes these, but it was not pre-registered.
 - Per-case uncertainty: `submission/predictions_explained.csv` has a pre-registered `not_sure` flag (conformal set or agent disagreement). On dev it is only weakly informative: it flags 12/30 and catches 2 of the 4 rule errors.
 - Two properties of the challenge data are generation artifacts: every apoferritin series changes at step 1→2, and a simple per-frame statistic leaks one instrument subtype (details shared only privately with the organizers). We masked the first and never used the second.
+
+## AI assistance
+Claude (Anthropic) is the agent evaluated above. Claude also reviewed this repository on 17 Dec 2026, wrote `eval/metadata_only.py` and the `metadata_beam` figure, and revised the README, summary, slides and narration.
 
 Code under MIT (our code only). The challenge kit and TEM-view are not redistributed.

@@ -55,3 +55,9 @@ Purpose: honest per-case uncertainty for the delivered predictions. **The labels
 - Flag B (agent audit): the Opus 5.5 prompt-v1 majority of 3 runs disagrees with the rules' label.
 - **not_sure = A or B.** Reported on dev: number flagged, rule errors caught, accuracy of flagged vs unflagged cases. On test: added as columns `not_sure`, `flags` to `submission/predictions_explained.csv`.
 - No threshold is tuned; if the flag is uninformative on dev we report that and still ship it with the measured numbers.
+
+## Clarification note (added 17 Dec 2026, after all evaluations; nothing above was changed)
+An outside review pointed out that "Test: prediction only" is stricter than what was done. Two uses of **unlabelled** test data are declared here:
+- `sim/generate.py` resamples the per-step stage moves from the logs of all 90 public cases, 60 of them test cases.
+- The apoferritin step 1→2 was declared a nuisance after looking at per-series statistics of the dev and the unlabelled test series.
+No test label was available or used, and no model was fitted to test images. Dev is also not a pure external test: the generator's metadata ranges, contrast and detector-defect parameters were set from the dev cases. `submission/predictions.csv` is unchanged.

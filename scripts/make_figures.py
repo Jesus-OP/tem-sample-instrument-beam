@@ -139,7 +139,7 @@ def scoreboard():
     ax.set_xlim(20, 105)
     ax.set_xlabel("official score (final) on dev, 95% stratified bootstrap CI")
     ax.grid(axis="y", visible=False)
-    fig.suptitle("Dev (30 cases). Synthetic-trained models: dev is an external test. Blue rules, orange classifiers, green Claude agents.\n* includes the dose principle added after seeing dev errors (optimistic).  ** combination chosen after seeing dev errors (not a candidate).",
+    fig.suptitle("Dev (30 cases). Blue rules, orange classifiers, green Claude agents. All methods except the kit baseline receive the dose.\n* includes the dose principle added after seeing dev errors (optimistic).  ** combination chosen after seeing dev errors (not a candidate).",
                  x=0.01, ha="left", fontsize=8.5, color=INK2)
     fig.tight_layout()
     fig.savefig(FIG / "scoreboard_dev.png", dpi=150)
@@ -203,9 +203,47 @@ def dose_boundary():
     ax.set_xlim(0.08, 12); ax.set_ylim(-0.08, 1.08)
     ax.set_xlabel("dose rate (e-/A2/s), 4 intervals of 2 s")
     ax.set_ylabel("fraction labelled beam")
-    ax.set_title("Apoferritin: the labels follow the critical-dose convention, not detectability", loc="left", fontsize=10.5)
+    ax.set_title("Apoferritin: simulated damage is detectable at every dose labelled beam", loc="left", fontsize=10.5)
     fig.tight_layout()
     fig.savefig(FIG / "dose_boundary.png", dpi=150)
+    plt.close(fig)
+
+
+def metadata_beam():
+    """The beam class vs metadata alone: every public graphene and apoferritin case (dev labelled, test unlabelled)."""
+    from sib.io import load_cases
+    from sib.physics_priors import critical_dose, total_dose
+    rows = [("test (no label)", None, INK2, "o"), ("sample", "sample", C1, "o"), ("instrument", "instrument", C2, "s"),
+            ("beam", "beam", C3, "^")]
+    fig, ax = plt.subplots(1, 2, figsize=(9.0, 3.7), sharey=True)
+    for a, sp in zip(ax, ("gr", "bio")):
+        cs = [c for c in load_cases() if c.specimen == sp]
+        for y, (_, lab, col, mk) in enumerate(rows):
+            g = [c for c in cs if (c.label == lab if lab else c.split == "test")]
+            x = [c.kV if sp == "gr" else c.dose_rate for c in g]
+            # graphene has only two voltages: spread the points vertically so that each case is visible
+            dy = np.linspace(-0.26, 0.26, len(g)) if sp == "gr" and len(g) > 1 else np.zeros(len(g))
+            a.plot(x, y + dy, mk, ls="none", ms=8, color=col if lab else "white", mec="white" if lab else col, mew=1.2)
+        a.set_ylim(-0.6, 3.6)
+    ax[0].set_yticks(range(4)); ax[0].set_yticklabels([r[0] for r in rows])
+    ax[0].set_xlim(60, 220); ax[0].set_xticks([80, 200])
+    ax[0].axvline(86, color=INK2, lw=1.2, ls="--")
+    ax[0].text(90, 3.3, "knock-on threshold, ~86 kV", fontsize=8.5, color=INK2)
+    ax[0].set_xlabel("accelerating voltage (kV)")
+    ax[0].set_title("Graphene: only 80 or 200 kV", loc="left", fontsize=10.5)
+    d = sorted(c.dose_rate for c in load_cases() if c.specimen == "bio")
+    lo, hi = max((b - a_, (a_, b)) for a_, b in zip(d, d[1:]) if 0.8 < a_ < 1.5)[1]
+    ax[1].axvspan(lo, hi, color=GRID, zorder=0)
+    ax[1].axvline(0.5 * critical_dose("bio", 300) / total_dose(1.0), color=INK2, lw=1.2, ls="--")
+    ax[1].text(lo * 0.95, 3.3, "no case in the grey gap", fontsize=8.5, color=INK2, ha="right")
+    ax[1].set_xscale("log"); ax[1].set_xlim(0.2, 8)
+    ax[1].set_xticks([0.3, 1, 3]); ax[1].set_xticklabels(["0.3", "1", "3"]); ax[1].minorticks_off()
+    ax[1].set_xlabel("dose rate (e\u207b/\u00c5\u00b2/s); dashed: dose = half the critical dose")
+    ax[1].set_title("Apoferritin: an empty gap in dose", loc="left", fontsize=10.5)
+    for a in ax:
+        a.grid(axis="x", visible=False)
+    fig.tight_layout()
+    fig.savefig(FIG / "metadata_beam.png", dpi=150)
     plt.close(fig)
 
 
@@ -231,14 +269,14 @@ def distillation():
     ax.set_ylim(-0.5, 2.6); ax.set_xlim(55, 95)
     ax.grid(axis="y", visible=False)
     ax.set_xlabel("official score (final) on dev; dots = seeds")
-    ax.set_title("Distillation: the student beats its teacher, trained on simulation only (no dose rule)", loc="left", fontsize=10)
+    ax.set_title("Distillation, trained on simulation only (teacher and student both receive the dose)", loc="left", fontsize=10)
     fig.tight_layout()
     fig.savefig(FIG / "distillation.png", dpi=150)
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, dose_boundary, distillation):
+    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, dose_boundary, metadata_beam, distillation):
         try:
             f()
             print("ok", f.__name__)

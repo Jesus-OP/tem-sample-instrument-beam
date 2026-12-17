@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "eval"))
 from evaluate import load_sim  # noqa: E402
 from hybrid import agent_majority  # noqa: E402
+from metadata_only import metadata_predictions  # noqa: E402
 from score_dev import baseline_predictions, bootstrap, official  # noqa: E402
 from sib import rules  # noqa: E402
 from sib.io import dev_cases  # noqa: E402
@@ -35,6 +36,8 @@ def main():
     preds = []
     b = baseline_predictions(cases)
     preds.append(("Public baseline (kit)", "baseline", [b[c] for c in ids]))
+    mo = metadata_predictions(cases)
+    preds.append(("Metadata only, no image *", "baseline", [mo[c] for c in ids]))
     preds.append(("Rules, null test first (before dose principle)", "rules", list(rules.predict(dev, thr, False)[0])))
     preds.append(("Rules, physics first *", "rules", list(rules.predict(dev, thr, True)[0])))
     for kind, name in (("hgb", "Gradient boosting, synthetic-trained"), ("logreg", "Logistic, synthetic-trained")):

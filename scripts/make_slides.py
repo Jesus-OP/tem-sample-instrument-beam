@@ -74,31 +74,31 @@ def build_html(anim: bool) -> str:
     s1 = F + ("series_animation.gif" if anim else "series_still.png")
     slides = [
         slide(f'<h1>Sample, instrument or beam?</h1><div class="sub">Five TEM frames, 2 s apart: what changed, and why? '
-              f'· MicHackathon 3, challenge 1.10</div><div class="fig"><img src="{s1}"></div>'
+              f'· MicHackathon 3, challenge 1.10</div><div class="fig"><img src="{s1}" style="max-height:5.1in"></div>'
               f'<div class="foot">Simulated apoferritin series from our digital twin (TEM-view, R. dos Reis).</div>'),
-        slide(f'<h2>The beam class is set by dose, not by what the image shows</h2>'
-              f'<div class="sub">Simulator detectability says 0.45 e⁻/Å²/s. Labels follow the literature: Dc/2.</div>'
-              f'<div class="fig"><img src="{F}dose_boundary.png"></div>'),
+        slide(f'<h2>Voltage and dose already identify the beam cases</h2>'
+              f'<div class="sub">With the specimen name: 10 of 10 labelled beam cases, no false alarm, no pixel read.</div>'
+              f'<div class="fig"><img src="{F}metadata_beam.png"></div>'),
         slide(f'<h2>Decide like a microscopist</h2><div class="sub">Six checks; every answer carries its reason.</div>'
               f'<div class="fig"><img src="{F}decision_moves.png"></div>'),
         slide(f'<h2>Undo the stage move, then a Poisson null test</h2>'
-              f'<div class="sub">Thresholds calibrated on 14,000 simulated series; no dev label used.</div>'
+              f'<div class="sub">Limits: 99% quantiles of 7,000 simulated series.</div>'
               f'<div class="fig"><img src="{F}chi2_per_step.png"></div>'),
         slide(f'<h2>Results on the 30 labelled cases</h2><div class="row">'
               f'<div style="flex:0 0 3.3in"><div class="big">89.0</div><div class="num">physics-first rules (submitted)</div>'
               f'<div class="num" style="color:#666">51.2 public baseline<br>69.6 same rules without the dose principle'
-              f'<br>89.0 across the literature range of Dc</div></div>'
+              f'</div><div class="num" style="margin-top:0.25in"><b>16 of 20</b> on sample vs instrument,<br>where the images decide</div></div>'
               f'<div class="fig"><img src="{F}scoreboard_dev.png"></div></div>'),
         slide(f'<h2>A Claude agent with the same tools, and the simulator</h2>'
-              f'<div class="sub">86.9: explains every case, honest confidence (AUROC up to 0.84), but does not beat the rules.</div>'
+              f'<div class="sub">86.9 vs 89.0: indistinguishable on 30 cases. Same measurements and dose rule, plus a reason in words.</div>'
               f'<div class="row"><div style="flex:1">{trace_block()}</div></div>'
               f'<div class="foot">Dev case-011 (unlogged drift, missed by the rules). Simulations help here, but only 49% of the time overall.</div>'),
         slide(f'<h2>Distillation: trained on simulation only</h2>'
-              f'<div class="sub">A CNN student beats its physics teacher (82 vs 72) and fixes the crystal false alarms.</div>'
+              f'<div class="sub">Student 82, teacher 72: three cases gained, one lost. Promising, not proven.</div>'
               f'<div class="fig"><img src="{F}distillation.png"></div>'),
         slide(f'<h2>Honest limits, open science</h2><ul>'
-              f'<li>30 dev cases: ±15-point CIs; the dose principle was adopted after seeing dev errors</li>'
-              f'<li>Early stopping only works where dose decides; changes start at a random frame</li>'
+              f'<li>30 labelled cases: ±15-point intervals, and the dose principle came after seeing errors on them</li><li>Known weak spot: some unchanged crystals are called instrument; we expect less than 89 on the test</li>'
+              f''
               f'<li>Pre-registration, traces, code and two issues for the organizers are public</li></ul>'
               f'<div class="fig"><div class="big" style="font-size:30pt">{REPO}</div></div>'),
     ]
@@ -107,10 +107,11 @@ def build_html(anim: bool) -> str:
 
 SUMMARY_CSS = """
 @page { size: A4; margin: 1.5cm 1.6cm; }
-body { font-family: 'Segoe UI', 'DejaVu Sans', sans-serif; font-size: 9.6pt; line-height: 1.32; color: #191919; }
+body { font-family: 'Segoe UI', 'DejaVu Sans', sans-serif; font-size: 10.5pt; line-height: 1.3; color: #191919; }
+img { display: block; width: 74%; margin: 4pt auto; }
 h1 { font-size: 15pt; margin: 0 0 4pt 0; } h2 { font-size: 11.5pt; margin: 9pt 0 3pt 0; color: #257de0; }
 p, li { margin: 2pt 0; } ul, ol { margin: 2pt 0; padding-left: 16pt; }
-table { border-collapse: collapse; margin: 4pt 0; font-size: 9pt; } td, th { border-bottom: 1px solid #ddd; padding: 2pt 8pt; text-align: left; }
+table { border-collapse: collapse; margin: 4pt 0; font-size: 10pt; } td, th { border-bottom: 1px solid #ddd; padding: 2pt 8pt; text-align: left; }
 a { color: #257de0; text-decoration: none; }
 """
 

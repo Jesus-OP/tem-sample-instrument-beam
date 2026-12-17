@@ -9,6 +9,15 @@
   "hi": 70.28714944475813
  },
  {
+  "name": "Metadata only, no image *",
+  "kind": "baseline",
+  "all": 55.55555555555555,
+  "contested": 55.55555555555555,
+  "final": 55.55555555555555,
+  "lo": 49.99999999999999,
+  "hi": 59.25925925925925
+ },
+ {
   "name": "Rules, null test first (before dose principle)",
   "kind": "rules",
   "all": 73.48484848484848,

@@ -1,54 +1,55 @@
-# Sample, instrument or beam? Physics decides what the images cannot
+# Sample, instrument or beam? What the images decide, and what the metadata already say
 
 MicHackathon 3 · Challenge 1.10 · https://github.com/Jesus-OP/tem-sample-instrument-beam
 
-**Task.** Each case has five 112×112 TEM frames (Poisson counts, 2 s apart), the stage log and the metadata. The question is whether the change between frames comes from the **sample** (only the logged stage moves), the **instrument** (focus or astigmatism step, unlogged drift, detector defect) or the **beam** (radiolysis, knock-on). The score is the mean of macro-F1 on all 60 test cases and on the contested specimens (graphene and apoferritin, which occur in all classes). Only 30 labelled dev cases exist, so one case moves the score by 3-7 points.
+**The question.** Something changed between five electron microscope images taken 2 s apart. Was it the **sample** (the stage moved it), the **instrument** (focus, astigmatism, unlogged drift, a detector defect) or the **beam** (the electrons damaged the specimen)? An automatic microscope must know before it trusts an image. Each case comes with the stage log, the voltage and the electron dose. The official score (0-100) averages macro-F1 on all cases and on the two specimens that occur in all three classes, graphene and the protein apoferritin. We have 30 labelled cases ("dev"); 60 more are hidden.
 
 ## Main finding
-**At these signal-to-noise levels, the beam class is set by a dose convention, not by anything visible in the frames.**
-1. No model trained only on images (with no dose prior) exceeds ~82 on dev.
-2. We regenerated training data (v3) in which a series is labelled `beam` when TEM-view's own damage model produces damage detectable at 5σ. This rule was fixed in advance from the noise statistics. A classifier trained this way does learn dose (standardised weight 2.4, against 0.05 before), but it places the apoferritin boundary at ~0.45 e⁻/Å²/s. The challenge labels call 0.9 "not beam" and 1.5 "beam".
-3. The labels follow the literature instead: cryo-EM critical dose (beam once the dose reaches Dc/2, with Dc ≈ 15-20 e⁻/Å² for cold proteins; Grant & Grigorieff 2015) and the graphene knock-on threshold (~86 kV; Meyer et al. 2012).
+**In this benchmark, specimen, voltage and dose alone identify every labelled beam case. The images are needed to tell sample from instrument, and there our rules get 16 of 20.**
 
-Rules combining simulator-calibrated image tests with this prior score **89.0** on dev, against 51.2 for the public baseline. The score is identical for every critical dose in the literature range and for knock-on thresholds from 82 to 94 kV. **Disclosure:** we adopted the principle after seeing the dev errors of the image-only rules, which score 69.6. The pre-registration and every amendment were committed before evaluation.
+- **Beam.** A rule that reads no pixel finds all 10 labelled beam cases with no false alarm. It says `beam` for UiO-66 (a fact given in the challenge README), for graphene above the knock-on voltage (~86 kV; Meyer et al. 2012), and for a dose of at least half the critical dose (Dc/2; Dc ≈ 20 e⁻/Å² for cold proteins; Grant & Grigorieff 2015). All 20 beam answers in our submission coincide with this rule.
+- **Why it works here.** Graphene appears only at 80 or 200 kV. No apoferritin case, labelled or not, has a dose rate between 0.91 and 1.505 e⁻/Å²/s. Any threshold in that gap gives the same answers, so these data cannot tell which dose convention set the labels.
+- **This does not mean that damage is invisible.** In our simulations, apoferritin damage is detectable at 5σ in every series above ~0.9 e⁻/Å²/s, when a damaged image is compared with a fresh one at the same position. Our own image measurements do not recover it reliably in the five-frame series. That is a limit of our measurements.
 
-## Method: the microscopist's moves (each prediction carries its reason)
-1. Material facts from the challenge README.
-2. **Frame of reference.** Defects that stay fixed in detector coordinates while the specimen moves are detector defects. This fixes the public baseline's atoms-as-hot-pixels failure.
-3. **Undo the stage log** with sub-pixel registration. If another shift fits much better, there is drift the log does not show.
-4. **Dose physics** as declared priors: knock-on logistic in kV, and D/Dc with Dc ∝ β² (Egerton), using constants from the literature and from TEM-view's public source.
-5. **Poisson null test.** χ²/pixel of registered consecutive frames, using the known counts, plus changes in the power spectrum (Thon rings, astigmatism). Thresholds are 99% quantiles of *simulated sample-only* series of the same specimen, so no dev label enters the rules.
-6. Otherwise the change is an instrument change. A one-step change versus a trend gives the onset frame and the kind.
+![Beam class against metadata](../figures/metadata_beam.png)
 
-**Digital twin.** We generated about 14,000 labelled series (3000 + 4000 + 3540 + 3537) with TEM-view, the public simulator behind the data. They cover dev metadata ranges widened, stage moves resampled from the 90 public logs, randomised thickness and defocus, our own detector-defect model and, in v3, dose-dependent damage. We never searched for seeds or tried to match test series. The simulator taught us three things. Aliased crystal lattices leave a sub-pixel χ² floor of 3-160. The stage log is relative to frame 0 with a 0.02 nm readout error. And every apoferritin series in the challenge changes at frame 1→2 in every class, which we filed as issue 1 to the organizers.
+*Every public graphene and apoferritin case. Filled: labelled. Open: unlabelled test cases.*
 
-## Results (dev, 95% bootstrap CIs)
-| Method | final |
-|---|---|
-| Public baseline | 51.2 [30, 70] |
-| Rules, null test first (no dose prior) | 69.6 [49, 86] |
-| Logistic on 20 physics features, trained on simulation | 78.7 [58, 94] |
-| Student CNN distilled from a physics-feature teacher (simulation only) | 82.1 [62, 98] |
-| **Rules, physics first (submitted)** | **89.0 [72, 98]** |
-| Claude agent with the same tools (Sonnet 5.5 / Opus 5.5) | 86.9 / 84.8 |
-| Claude agent + digital-twin experiments | 86.9 (runs: 84.8, 86.9, 88.8) |
-| Pre-registered hybrid (low-margin rule calls deferred to the agent) | 84.8 (negative) |
+## Method: the moves of a microscopist
+Each answer carries its reason.
 
-**Distillation (P3b).** A logistic teacher on the physics features soft-labels 3537 new simulated series. A small CNN student learns from them, using registered stacks (Poisson z-maps of consecutive differences) plus the prior scalars. The student reaches 82.1 (median single seed 81.9 over 10 seeds; range 67.5-87.8). It beats its teacher (71.7) and the same CNN trained on the simulator's own labels (66.7). It gets all six dev crystal `sample` cases right; the rules' scalar χ² misses three of them. Its remaining errors are exactly the three apoferritin dose-boundary cases from the main finding. Adding the dose principle afterwards gives 98.3, but that combination was chosen after seeing dev, so it is reported and not submitted. No test series was used in any training, not even unlabelled.
+1. **Material facts** from the challenge README.
+2. **Does the defect stay fixed on the detector** while the specimen moves? Then it is a detector defect.
+3. **Undo the logged stage move.** If another shift fits much better, there is drift that the log does not show.
+4. **Was the dose damaging?** The rule above, unless there is a clear instrument signature.
+5. **Are the aligned frames equal up to counting noise?** Then it is the sample. The limits are 99% quantiles of 7000 simulated series.
+6. **Otherwise** it is the instrument. The time course gives the onset frame and the kind.
 
-## Claude agent (Anthropic track)
-Claude runs a tool-use loop with adaptive thinking and a strict verdict tool (label, confidence, onset, kind, rationale). It calls the same measurements as tools, can look at a PNG panel, and keeps full traces per case. It scores 86.9, so **it does not beat the rules**. Ablations: without the priors 70.3; without images 86.9; without literature 84.8.
+We simulated about 14,000 labelled series with TEM-view, the public simulator behind the data: 7000 set the limits above, and 7000 more, with dose-dependent damage, served the analyses and the neural network.
 
-We also gave it a digital-twin tool (P4b). Claude proposes a cause, onset and magnitude, simulates the series in TEM-view with the case's metadata and stage log, and compares the per-step statistics. This did not help (86.8 on average). Choosing the hypothesis whose simulation matched best would be right in only 49% of cases, because real series contain differences the twin lacks, so any added change fits better than "nothing changed". A calibrated likelihood would need ~10× more simulations per case.
+## Results on the 30 labelled cases
+| Method | Score [95% CI] | Sample vs instrument |
+|---|---|---|
+| Public baseline (no dose) | 51.2 [30, 70] | |
+| Metadata only, no image (everything else called sample)* | 55.6 [50, 59] | 10/20 |
+| Our rules before the dose principle | 69.6 [49, 86] | |
+| Logistic regression, trained on simulation | 78.7 [58, 94] | |
+| Small neural network, trained on simulation | 82.1 [62, 98] | 16/20 |
+| **Our rules (submitted)*** | **89.0 [72, 98]** | **16/20** |
+| Claude agent with the same measurements (Sonnet 5.5 / Opus 5.5)* | 86.9 / 84.8 | 15/20, 14/20 |
 
-What the agent does provide is an explanation in words for each case and **a confidence that works as an honest "not sure"**: AUROC 0.66-0.84 for correctness, and 88-100% accuracy when its confidence is at least 0.8. On test, the Opus agent agrees with the submitted rules on 56 of 60 cases. Cost: $0.25-1.37 per 30 cases.
+\* uses the dose principle, which we adopted **after** seeing errors on these 30 cases. All methods except the public baseline receive the dose; the logistic regression scores the same without it.
 
-## Honest uncertainty and early stopping
-- **Conformal sets** calibrated on simulation keep 0.90 coverage on dev at a 90% target. 27% of cases get two labels; accuracy on the rest is 0.86.
-- **Frames needed.** With 2/3/4 frames the dev scores are 63.9/58.2/67.3 (5 frames: 89.0). Events start at a random step, so only dose-critical cases can stop early, and the prior decides those.
+**Claude agent.** Claude calls our measurements as tools and explains every case. It also receives the dose principle in its prompt, so it is not an independent method. It differs from the rules on 5 cases (2 better, 3 worse): **with 30 cases the two are indistinguishable.** It rarely asks to see the images, and scores the same without them. Letting it run its own simulations did not help (84.8, 86.9 and 88.8 in three runs). Its stated confidence is moderately informative (AUROC 0.66-0.84).
+
+**Neural network.** A small network learned from the answers of a physics-based model (71.7) and scored 82.1. The difference is three cases gained and one lost, so it is promising, not proven. It gets the six crystal `sample` cases right, where our rules miss three.
+
+**"Not sure" and early stopping.** A calibrated method that may give two answers covers 90% of the cases and is undecided in 27%. With fewer than five frames the score falls to 58-67, because the change may not have happened yet.
 
 ## Limits
-- 30 dev cases give CIs of ±15 points.
-- One principle was adopted after seeing dev. Higher post-hoc configurations (92-98) are reported but not submitted.
-- The submitted rules still miss crystal `sample` cases with sub-pixel moves; the student fixes these.
-- Two data-generation artifacts were filed with the organizers: the apoferritin step at frame 1→2, and a possible label leak through a simple per-frame statistic (details only shared privately). We never used the second.
+- **Few cases.** One case moves the score by 3-7 points.
+- **The 30 cases are not an untouched test.** The simulator's ranges and detector-defect model were set from them, the dose principle came after seeing errors on them, and we scored about 70 configurations.
+- **Unlabelled test data.** No test label was available or used. The simulator resamples the stage moves of all 90 public logs, and we also looked at the unlabelled apoferritin series before excluding the step from frame 1 to 2, which changes in every class.
+- **A known weak spot.** The rules call some crystal `sample` cases instrument. On the hidden test they call 7 of 8 SrTiO₃ series instrument, so we expect a lower score than 89.
+- **One simulator.** Nothing here was tested on real microscope data.
+- We reported two artefacts in the data to the organizers and did not use the one that could leak labels.
