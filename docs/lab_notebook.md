@@ -80,3 +80,41 @@ Features re-extracted on the first n frames, rules recalibrated per n on synthet
 | without registration / χ² | 68.0 | 54.3 |
 
 Removing the dose priors changes nothing: the synthetic-trained models give them no weight, because our generator turns the beam on at any dose, so on synthetic data dose does not predict damage. The dose physics enters only through the rules and the agent prompt (declared). Registration/χ² and spectral features carry the image evidence for the logistic. Gradient boosting moves by ±8 points between ablations: it is unstable on the domain gap, so we draw no conclusion from it.
+
+## 11. Generator v3: dose-dependent damage (additional analysis; submission unchanged)
+`sim/generate.py --version v3`: the beam is on in every class. A series is labelled `beam` when TEM-view's own damage (damaged vs fresh specimen at the same position and optics, at the case's counts) reaches visibility ≥ 0.25. That threshold was fixed a priori as a 5σ whole-image χ² excess (vis² ≥ 5·√(2/112²)). An intended-instrument series with visible damage is dropped (mixed cause). 3540 series (seed 400000). `python eval/v3_eval.py` → `results/v3_eval.json`.
+- The classifier learns dose: |standardised weight| of radiolysis q 2.45 and knock-on p 1.36 on v3, against 0.05 / 0.05 on v1+v2.
+- The boundary it learns is wrong for the labels. In v3, the fraction of apoferritin series labelled beam is 0.15 at 0.2-0.4 e⁻/Å²/s, 0.64 at 0.4-0.6, 0.93 at 0.6-0.9 and 1.0 above. The dev labels are non-beam at ≤ 0.9 and beam at ≥ 1.5. So the v3 logistic calls cases 031, 085 and 055 beam, and scores 71.7 without the principle and 90.7 with it. **The labels follow the critical-dose convention (dose ≥ Dc/2 = 1.25 e⁻/Å²/s at 300 kV, cold), not statistical detectability** (`figures/dose_boundary.png`).
+- Rules calibrated on v3: 72.9 null-first and 92.4 physics-first. The latter fixes the two sto false alarms: with the beam on, the simulated crystal series vary more between frames, so the thresholds rise. We did not identify the cause within the time box. This is post-hoc and not submitted.
+
+## 12. Robustness of the submitted rules to the physics constants
+`python eval/sensitivity.py` → `results/sensitivity.csv` (thresholds unchanged; prior features recomputed on dev).
+
+| Dc factor \ knock-on threshold | 78 kV | 82-94 kV |
+|---|---|---|
+| 0.5-0.6 | 70.5 | 83.4 |
+| **0.75-1.0** (literature 15-20 e⁻/Å²) | 78.0 | **89.0** |
+| 1.25 | 73.4 | 84.5 |
+| 1.5-2.0 | 69.0 | 79.9 |
+
+The 89.0 holds over the whole literature range of each constant. It drops by 5-9 points when Dc moves 25-50% outside that range, and by 11 points when the knock-on threshold falls to 78 kV (graphene at 80 kV would then be called beam). The critical dose (5 e⁻/Å² × cryo factor 4) comes from TEM-view's public `physics.js` and the literature, not from dev. We did, however, know the dev boundary (entry 0) when we wrote the principle.
+
+## 13. P4b: Claude agent with digital-twin experiments (negative)
+`agent/simulate_tool.py` simulates the series under a hypothesis (sample, focus step, astigmatism step, unlogged drift, beam damage) in TEM-view, using the case's metadata and logged stage moves. Thickness is matched to the real frame contrast, and every call uses fresh seeds (no seed search). The tool runs the same feature extraction and returns per-step real-vs-simulated statistics with a mismatch score. Prompt `agent/prompts/v2sim.txt`, budget 4 simulations per case. Dev, Sonnet 5.5, 3 runs: **84.8 / 86.9 / 88.8** (agent without the simulator: 86.9; rules: 89.0); $0.46-0.82 per 30 cases.
+`python eval/sim_agent_diag.py`: in the 43 case-runs where two classes were simulated, the lowest-mismatch hypothesis is right in 49% (agent verdict on the same cases: 72%). True samples are matched best by an instrument hypothesis in 12 of 19. The twin misses real-series differences (the apoferritin step, crystal aliasing, unknown optics), so adding a change always fits better. A useful version needs a calibrated likelihood: the mismatch distribution under each hypothesis, from ~10× more simulations.
+
+## 14. P3b: teacher-student on v3 (positive, with caveats)
+Teacher: logistic on the 20 features, trained on v3. Pool: 3537 new v3 series (seed 600000), soft-labelled by the teacher (accuracy on pool truth 0.874). Student: a 3-layer CNN on 5×56×56 registered stacks (4 Poisson z-maps of consecutive registered differences + frame-0 contrast), plus 7 prior scalars, trained with KL loss for 25 epochs. The ensemble of seeds 0-2 is the pre-specified result. Deterministic GPU training: the first run was not deterministic, and we fixed it. No test series was used. `python eval/teacher_student.py --teacher-sets v3 --pool v3pool --epochs 25 --extra-seeds 7`.
+
+| model | dev final |
+|---|---|
+| teacher | 71.7 [52, 90] |
+| **student (soft labels), 3-seed ensemble** | **82.1 [62, 98]** |
+| student single seeds 0-9 | median 81.9, range 67.5-87.8; 9/10 above the teacher |
+| control student (true simulated labels), ensemble | 66.7 [43, 85] |
+| student + dose principle (post-hoc) | 98.3 [95, 100] |
+
+The student is right on all 6 dev crystal `sample` cases, where the rules miss 3. Its errors are the 3 apoferritin dose-boundary cases (section 11) and sto case-017. The 98.3 is post-hoc (one of ~40 configurations seen on dev) and is not a candidate.
+
+## 15. Is the agent's confidence an honest "not sure"?
+`python eval/agent_confidence.py` → `results/agent_confidence.csv`. AUROC of the stated confidence for correctness is 0.65-0.84 across 13 dev runs. With confidence ≥ 0.8 (11-20 of 30 cases), accuracy is 0.75-1.00 (0.88-0.94 for prompt v1); below 0.8 it is 0.56-0.83. Mean confidence (0.71-0.78) is slightly below accuracy (0.70-0.87), so the agent is mildly under-confident.

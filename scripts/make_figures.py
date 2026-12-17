@@ -129,16 +129,17 @@ def scoreboard():
     rows = rows[::-1]
     fig, ax = plt.subplots(figsize=(8.5, 0.45 * len(rows) + 1.2))
     for i, r in enumerate(rows):
-        col = {"baseline": INK2, "rules": C1, "classifier": C2, "agent": C3, "hybrid": C3}[r["kind"]]
-        ax.plot([r["lo"], r["hi"]], [i, i], color=col, lw=2, alpha=0.5)
-        ax.plot(r["final"], i, "o", color=col, ms=8, mec="white", mew=2)
+        col = {"baseline": INK2, "rules": C1, "classifier": C2, "agent": C3, "hybrid": C3, "posthoc": INK2}[r["kind"]]
+        ax.plot([r["lo"], r["hi"]], [i, i], color=col, lw=2, alpha=0.5, ls=":" if r["kind"] == "posthoc" else "-")
+        ax.plot(r["final"], i, "o", color=col if r["kind"] != "posthoc" else "white", ms=8,
+                mec=col if r["kind"] == "posthoc" else "white", mew=2)
         ax.text(r["hi"] + 1, i, f"{r['final']:.1f}", va="center", fontsize=8.5, color=INK)
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([r["name"] for r in rows], fontsize=8.5)
     ax.set_xlim(20, 105)
     ax.set_xlabel("official score (final) on dev, 95% stratified bootstrap CI")
     ax.grid(axis="y", visible=False)
-    fig.suptitle("Dev (30 cases). Synthetic-trained models: dev is an external test.\n* designed after seeing dev errors (optimistic).",
+    fig.suptitle("Dev (30 cases). Synthetic-trained models: dev is an external test. Blue rules, orange classifiers, green Claude agents.\n* includes the dose principle added after seeing dev errors (optimistic).  ** combination chosen after seeing dev errors (not a candidate).",
                  x=0.01, ha="left", fontsize=8.5, color=INK2)
     fig.tight_layout()
     fig.savefig(FIG / "scoreboard_dev.png", dpi=150)
@@ -168,8 +169,48 @@ def decision_tree():
     plt.close(fig)
 
 
+def dose_boundary():
+    """Bio (apoferritin in ice, 300 kV): where does `beam` start? Simulator detectability (v3) vs labels vs literature."""
+    import glob
+    import json
+    sys.path.insert(0, str(ROOT / "src"))
+    from sib.io import dev_cases
+    from sib.physics_priors import critical_dose, total_dose
+    man = [json.loads(l) for f in glob.glob(str(ROOT / "sim_data" / "v3" / "manifest_w*.jsonl")) for l in open(f)]
+    b = pd.DataFrame([m for m in man if "error" not in m and m["specimen"] == "bio"])
+    edges = np.geomspace(0.08, 12, 14)
+    mid, frac, n = [], [], []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        g = b[(b.dose_rate >= lo) & (b.dose_rate < hi)]
+        if len(g) >= 8:
+            mid.append(np.sqrt(lo * hi)); frac.append((g.label == "beam").mean()); n.append(len(g))
+    thr = 0.5 * critical_dose("bio", 300) / total_dose(1.0)  # dose rate at which dose = Dc / 2
+    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    ax.plot(mid, frac, color=C2, lw=2, marker="o", ms=7, mec="white", mew=2)
+    ax.annotate("simulator: damage detectable at 5 sigma\n(v3, TEM-view damage model, challenge counts)", (mid[3], frac[3]),
+                xytext=(0.105, 0.3), textcoords="data", fontsize=8.5, color=INK,
+                arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
+    dev = [c for c in dev_cases() if c.specimen == "bio"]
+    for c in dev:
+        y = 1.0 if c.label == "beam" else 0.0
+        ax.plot(c.dose_rate, y, marker="s" if c.label == "beam" else "D", ms=9, color=C1 if c.label == "beam" else INK2,
+                mec="white", mew=1.5, zorder=5, ls="none")
+    ax.text(0.27, 0.07, "dev labels: sample / instrument", fontsize=8.5, color=INK2)
+    ax.text(1.45, 0.89, "dev labels: beam", fontsize=8.5, color=C1)
+    ax.axvline(thr, color=C1, lw=1.2, ls="--")
+    ax.text(thr * 1.05, 0.45, f"literature prior:\ndose = Dc/2\n({thr:.2f} e-/A2/s)", fontsize=8.5, color=C1)
+    ax.set_xscale("log")
+    ax.set_xlim(0.08, 12); ax.set_ylim(-0.08, 1.08)
+    ax.set_xlabel("dose rate (e-/A2/s), 4 intervals of 2 s")
+    ax.set_ylabel("fraction labelled beam")
+    ax.set_title("Apoferritin: the labels follow the critical-dose convention, not detectability", loc="left", fontsize=10.5)
+    fig.tight_layout()
+    fig.savefig(FIG / "dose_boundary.png", dpi=150)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard):
+    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, dose_boundary):
         try:
             f()
             print("ok", f.__name__)

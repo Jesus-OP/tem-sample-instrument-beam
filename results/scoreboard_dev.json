@@ -79,5 +79,41 @@
   "final": 84.77818477818478,
   "lo": 65.48220298220298,
   "hi": 94.88491048593352
+ },
+ {
+  "name": "Claude agent + digital-twin experiments * (P4b, Sonnet, 3 runs)",
+  "kind": "agent",
+  "all": 82.22222222222223,
+  "contested": 91.53439153439153,
+  "final": 86.87830687830689,
+  "lo": 69.00000000000001,
+  "hi": 96.63299663299662
+ },
+ {
+  "name": "Teacher: logistic on v3 synthetic (P3b)",
+  "kind": "classifier",
+  "all": 78.48045674132631,
+  "contested": 65.0,
+  "final": 71.74022837066315,
+  "lo": 51.77160719360208,
+  "hi": 89.72323972323971
+ },
+ {
+  "name": "Student CNN, teacher soft labels (P3b, 3 seeds)",
+  "kind": "classifier",
+  "all": 86.68531231460292,
+  "contested": 77.46031746031746,
+  "final": 82.0728148874602,
+  "lo": 61.603721305927195,
+  "hi": 98.32915622389308
+ },
+ {
+  "name": "Student CNN + dose principle (post-hoc **)",
+  "kind": "posthoc",
+  "all": 96.65831244778614,
+  "contested": 100.0,
+  "final": 98.32915622389308,
+  "lo": 94.83917661267407,
+  "hi": 100.0
  }
 ]
