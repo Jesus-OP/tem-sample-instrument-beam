@@ -1,5 +1,7 @@
 # Sample, instrument or beam?
 
+**Team MicroSapiens:** Jesús Ortiz Perona, Jorge Reig Calatayud, Carmen Vidal Amorós, Luis Álvarez Mira, Miguel Baeza Sánchez, José Francisco Cánovas Cerezo.
+
 MicHackathon 3 · Challenge 1.10. Five TEM frames taken 2 s apart, the stage log and the acquisition metadata. Is the change between frames the **sample** (only the logged stage moves), the **instrument** (focus or astigmatism step, unlogged drift, detector defect) or the **beam** (radiolysis, knock-on)?
 
 **Submission:** `submission/predictions.csv` (60 test cases). It comes from physics-first rules whose thresholds are calibrated on simulated series; the dose principle was added after seeing errors on the labelled cases (disclosed below). `submission/predictions_explained.csv` gives every test case a reason, an artifact kind and an onset frame.

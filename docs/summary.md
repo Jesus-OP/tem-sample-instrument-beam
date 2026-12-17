@@ -1,5 +1,7 @@
 # Sample, instrument or beam? What the images decide, and what the metadata already say
 
+**Team MicroSapiens:** Jesús Ortiz Perona, Jorge Reig Calatayud, Carmen Vidal Amorós, Luis Álvarez Mira, Miguel Baeza Sánchez, José Francisco Cánovas Cerezo
+
 MicHackathon 3 · Challenge 1.10 · https://github.com/Jesus-OP/tem-sample-instrument-beam
 
 **The question.** Something changed between five electron microscope images taken 2 s apart. Was it the **sample** (the stage moved it), the **instrument** (focus, astigmatism, unlogged drift, a detector defect) or the **beam** (the electrons damaged the specimen)? An automatic microscope must know before it trusts an image. Each case comes with the stage log, the voltage and the electron dose. The official score (0-100) averages macro-F1 on all cases and on the two specimens that occur in all three classes, graphene and the protein apoferritin. We have 30 labelled cases ("dev"); 60 more are hidden.

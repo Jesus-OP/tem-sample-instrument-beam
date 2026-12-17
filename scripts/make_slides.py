@@ -18,6 +18,8 @@ from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "video"
+AUTHORS = ("Jesús Ortiz Perona, Jorge Reig Calatayud, Carmen Vidal Amorós, Luis Álvarez Mira, Miguel Baeza Sánchez, "
+           "José Francisco Cánovas Cerezo")
 BROWSERS = [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             r"C:\Program Files\Google\Chrome\Application\chrome.exe"]
 REPO = "github.com/Jesus-OP/tem-sample-instrument-beam"
@@ -75,7 +77,7 @@ def build_html(anim: bool) -> str:
     slides = [
         slide(f'<h1>Sample, instrument or beam?</h1><div class="sub">Five TEM frames, 2 s apart: what changed, and why? '
               f'· MicHackathon 3, challenge 1.10</div><div class="fig"><img src="{s1}" style="max-height:5.1in"></div>'
-              f'<div class="foot">Simulated apoferritin series from our digital twin (TEM-view, R. dos Reis).</div>'),
+              f'<div class="foot">Team MicroSapiens: {AUTHORS}. Simulated apoferritin series from our digital twin (TEM-view, R. dos Reis).</div>'),
         slide(f'<h2>Voltage and dose already identify the beam cases</h2>'
               f'<div class="sub">With the specimen name: 10 of 10 labelled beam cases, no false alarm, no pixel read.</div>'
               f'<div class="fig"><img src="{F}metadata_beam.png"></div>'),
