@@ -67,3 +67,16 @@ Features re-extracted on the first n frames, rules recalibrated per n on synthet
 - Gradient boosting on synthetic: overfits the simulator (63.9 on dev vs 78.7 for logistic on the same features).
 - Hybrid deferral on the raw rules margin (section 6).
 - Frame-mean vs `counts_per_px` separates the two dev detector-defect cases perfectly, but it is a data-generation artifact; kept out of every model (ablation only).
+
+## 10. Feature ablations (synthetic-trained models, dev final)
+`python eval/evaluate.py --sim results/raw/feat_v1.csv --sim results/raw/feat_v2.csv --out results/eval_v1v2.json`
+
+| features | logistic | gradient boosting |
+|---|---|---|
+| all 20 | 78.7 | 63.9 |
+| without dose priors (knock-on p, radiolysis q, dose rate) | 78.7 | 63.9 |
+| without detector test | 78.0 | 70.1 |
+| without spectral features | 58.6 | 71.7 |
+| without registration / χ² | 68.0 | 54.3 |
+
+Removing the dose priors changes nothing: the synthetic-trained models give them no weight, because our generator turns the beam on at any dose, so on synthetic data dose does not predict damage. The dose physics enters only through the rules and the agent prompt (declared). Registration/χ² and spectral features carry the image evidence for the logistic. Gradient boosting moves by ±8 points between ablations: it is unstable on the domain gap, so we draw no conclusion from it.
