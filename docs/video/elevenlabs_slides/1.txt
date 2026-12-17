@@ -1,1 +1,0 @@
-Five microscope images of a frozen protein, two seconds apart. On the left, only the stage moved. In the middle, the microscope's astigmatism changed. On the right, the electron beam is damaging the specimen. Our job: tell which is which, automatically.

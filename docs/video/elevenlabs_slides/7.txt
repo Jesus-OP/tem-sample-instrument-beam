@@ -1,1 +1,0 @@
-A small neural network, trained only on simulations, reaches eighty-two. It gets every labelled crystal sample right, where our rules miss three. Promising, but not proven.

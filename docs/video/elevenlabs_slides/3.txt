@@ -1,1 +1,0 @@
-Here we decide like a microscopist. Does the defect stay fixed on the detector? Does the stage log explain the motion? Was the dose damaging? Are the aligned frames equal, up to counting noise? Every answer carries its reason.

@@ -56,4 +56,6 @@ desktop.ini
 *.mp4
 *.mov
 *.wav
+/audio/
+/video/
 scratch/

@@ -1,1 +1,0 @@
-We undo each stage move and compare consecutive frames. In graphene, if nothing changed, the value stays near one. Here, a detector defect appears, and the value jumps forty-fold. That also tells us when it happened.

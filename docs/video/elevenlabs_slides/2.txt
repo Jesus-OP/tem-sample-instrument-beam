@@ -1,1 +1,0 @@
-Our main finding: in this benchmark, specimen, voltage and dose already identify every labelled beam case. Ten out of ten, without reading a pixel. No protein case lies in the grey gap, between low and high dose. So the images matter for the harder question: sample, or instrument?

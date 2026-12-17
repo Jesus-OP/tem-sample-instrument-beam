@@ -1,1 +1,0 @@
-Thirty cases mean wide error bars, and we expect a lower score on the hidden test. Code, agent traces and pre-registration are public. Thank you.

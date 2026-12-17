@@ -1,1 +1,0 @@
-We gave Claude the same measurements as tools, plus the simulator. Here, it tests two hypotheses, and catches a drift our rules missed. It scores eighty-seven: with thirty cases, we cannot tell it apart from the rules. But it explains every case.

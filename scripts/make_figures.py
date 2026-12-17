@@ -177,6 +177,36 @@ def scoreboard_video():
     plt.close(fig)
 
 
+def agent_trace():
+    """The Claude agent's tool calls and verdict on dev case-011 (from the saved trace)."""
+    r = json.loads((ROOT / "results/agent_traces/claude-sonnet-5-5_medium_v2sim_r2_sim/case-011.json").read_text(encoding="utf8"))
+    calls, sims = [], []
+    for t in r["trace"]:
+        if t.get("tool") == "simulate_hypothesis":
+            mm = next(v for k, v in t["output"].items() if k.startswith("mismatch"))
+            sims.append((t["input"]["hypothesis"].replace("_", " "), t["input"].get("onset"), mm))
+        elif "tool" in t:
+            calls.append(t["tool"])
+    v = r["verdict"]
+    half = (len(calls) + 1) // 2
+    rows = [("Measure", "\n".join(", ".join(c) for c in (calls[:half], calls[half:]))),
+            ("Simulate", "\n".join(f"{h}, frame {o}: mismatch {m[0]:.2f} / {m[1]:.2f}" for h, o, m in sims)),
+            ("Decide", f"{v['label']}: {v['artifact_kind']}, onset frame {v['onset_frame']}, confidence {v['confidence']}")]
+    fig, ax = plt.subplots(figsize=(12, 4.6))
+    ax.set_axis_off()
+    ax.set_xlim(0, 12)
+    ax.set_ylim(0, 4.6)
+    ax.text(0.1, 4.3, "Labelled case-011, graphene. True label: instrument. Our rules said sample.", fontsize=13, color=INK2, va="center")
+    for i, (h, body) in enumerate(rows):
+        y = 2.8 - 1.35 * i
+        ax.add_patch(plt.Rectangle((0.1, y), 11.8, 1.15, facecolor="#f2f7fd", edgecolor=C1, lw=1.2))
+        ax.text(0.35, y + 0.575, h, fontsize=15, weight="bold", va="center")
+        ax.text(2.2, y + 0.575, body, fontsize=14, va="center", linespacing=1.5)
+    fig.tight_layout()
+    fig.savefig(FIG / "agent_trace.png", dpi=150)
+    plt.close(fig)
+
+
 def decision_tree():
     steps = [("1  Material facts", "UiO-66 -> beam;  Au / Si / SrTiO3 never beam"),
              ("2  Frame of reference", "defect fixed in detector coordinates (hot pixels, column gain) -> instrument"),
@@ -307,7 +337,7 @@ def distillation():
 
 
 if __name__ == "__main__":
-    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, scoreboard_video, dose_boundary, metadata_beam, distillation):
+    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, scoreboard_video, agent_trace, dose_boundary, metadata_beam, distillation):
         try:
             f()
             print("ok", f.__name__)

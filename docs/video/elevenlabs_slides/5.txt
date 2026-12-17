@@ -1,1 +1,0 @@
-On the thirty labelled cases, the public baseline scores fifty-one. Our rules score eighty-nine. We added the dose rule after seeing errors on those cases; without it, seventy. Between sample and instrument, we get sixteen out of twenty.

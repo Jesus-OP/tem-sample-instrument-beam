@@ -120,7 +120,7 @@ We used AI heavily and declare it in full:
 - **Claude Code (Claude Opus 5.5) was our main coding assistant throughout.** Under our direction it wrote most of the code in this repository (features, simulator pipeline, classifiers, evaluation, agent, figures and slides scripts), ran the experiments, and drafted the documentation, slides and narration. The team set the goals, the validation rules and the pre-registration, made the design decisions, and checked the results and the text.
 - **The Claude agent** (`agent/`, Claude Sonnet 5.5 and Opus 5.5 through the Claude API) is one of the methods evaluated above, with its cost reported.
 - **Outside review (17 Dec 2026).** A separate Claude session reviewed the repository. It corrected overstated claims, wrote `eval/metadata_only.py` and the `metadata_beam` figure, and revised the README, summary, slides and narration. Every number it introduced was re-run and reproduced before merging.
-- The video narration is spoken by a synthetic voice (ElevenLabs) from our script (`docs/video/narration.md`).
+- The video narration is spoken by a synthetic voice (ElevenLabs) from our script (`docs/narration.md`).
 - The physics constants come from the cited literature (`docs/literature.md`) and from TEM-view's public source code.
 
 Code under MIT (our code only). The challenge kit and TEM-view are not redistributed.
