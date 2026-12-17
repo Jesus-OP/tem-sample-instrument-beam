@@ -13,3 +13,4 @@ dependencies:
   - pip
   - pip:
       - anthropic
+      - torch==2.6.0  # P3b student CNN; CUDA build: --index-url https://download.pytorch.org/whl/cu124

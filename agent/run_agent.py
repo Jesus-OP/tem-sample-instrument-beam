@@ -54,9 +54,14 @@ def tool_specs(ablate: set) -> list:
     return specs + [VERDICT]
 
 
-def run_case(cl, case: str, model: str, ablate: set, effort: str, system: str = None, max_turns: int = 12) -> dict:
+def run_case(cl, case: str, model: str, ablate: set, effort: str, system: str = None, max_turns: int = 12,
+             sim: bool = False) -> dict:
     system = system or SYSTEM
     specs = tool_specs(ablate)
+    if sim:  # P4b: digital-twin experiments (agent/simulate_tool.py)
+        import simulate_tool as ST
+        specs = specs[:-1] + [ST.SIM_SPEC] + specs[-1:]  # keep submit_verdict last
+        max_turns = max(max_turns, 18)
     msgs = [{"role": "user", "content": f"Diagnose case {case}. Use the tools, then submit_verdict."}]
     trace, usage = [], {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
     verdict, t0 = None, time.time()
@@ -93,6 +98,11 @@ def run_case(cl, case: str, model: str, ablate: set, effort: str, system: str = 
                         {"type": "text", "text": json.dumps(meta)},
                         {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}}]})
                     trace.append({"tool": "look", "input": b.input, "output": meta})
+                elif b.name == "simulate_hypothesis":
+                    n_sim = sum(1 for x in trace if x.get("tool") == "simulate_hypothesis")
+                    out = ST.simulate_hypothesis(**b.input) if n_sim < 4 else {"refused": "simulation budget (4) used"}
+                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out)})
+                    trace.append({"tool": b.name, "input": b.input, "output": out})
                 else:
                     out = T.TOOLS[b.name](**b.input)
                     results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out)})
@@ -119,11 +129,12 @@ def main():
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--tag", default="")
     ap.add_argument("--prompt", default="v0")
+    ap.add_argument("--sim", action="store_true", help="P4b: add the simulate_hypothesis tool")
     a = ap.parse_args()
     cases = a.cases or [c.case for c in load_cases() if c.split == a.split]
     ablate = set(a.ablate)
     system = (ROOT / "agent" / "prompts" / f"{a.prompt}.txt").read_text(encoding="utf8")
-    run = f"{a.model}_{a.effort}_{a.prompt}_r{a.repeat}" + (f"_no-{'-'.join(sorted(ablate))}" if ablate else "") + (f"_{a.tag}" if a.tag else "")
+    run = f"{a.model}_{a.effort}_{a.prompt}_r{a.repeat}" + (f"_no-{'-'.join(sorted(ablate))}" if ablate else "") + ("_sim" if a.sim else "") + (f"_{a.tag}" if a.tag else "")
     out = ROOT / "results" / "agent_traces" / run
     out.mkdir(parents=True, exist_ok=True)
     (out / "config.json").write_text(json.dumps(vars(a) | {"system_prompt": system}, indent=1))
@@ -131,7 +142,7 @@ def main():
     todo = [c for c in cases if not (out / f"{c}.json").exists()]
 
     def one(c):
-        r = run_case(cl, c, a.model, ablate, a.effort, system)
+        r = run_case(cl, c, a.model, ablate, a.effort, system, sim=a.sim)
         (out / f"{c}.json").write_text(json.dumps(r, indent=1, default=str))
         v = r["verdict"] or {}
         print(f"{c} {v.get('label')} conf={v.get('confidence')} ${r['cost_usd']:.3f} {r['seconds']}s", flush=True)

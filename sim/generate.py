@@ -15,6 +15,12 @@ Design (every choice is declared in docs/lab_notebook.md):
   set after looking at the two dev defect cases, then widened).
 - Each frame is normalised to its own mean and Poisson-sampled at counts_per_px (the dev frames' means equal
   counts_per_px), then clipped to uint16.
+- v3 (--version v3): the beam is ON in every class (as on a real microscope) and the label `beam` is decided by
+  TEM-view's own damage model: after the series we compare the damaged specimen with a fresh one at the same
+  position and optics; the damage visibility (rms change / rms noise of a difference, at the case's counts) must
+  be >= DAMAGE_TAU = 0.25 to call it beam. 0.25 is fixed a priori: the whole-image chi2/px excess is vis^2, its
+  standard error sqrt(2/N) = 0.0126 for N = 112^2, so vis^2 >= 5 SE <=> vis >= 0.25. Intent classes for gr/bio are
+  sample/instrument; a damaging intent-sample becomes beam, a damaging intent-instrument is dropped (mixed cause).
 - For label sanity we also store a 'visibility' number: the clean-image change the cause produces at frame 0's
   position, in units of the Poisson noise (beam, focus, astigmatism), or the drift in px.
 """
@@ -50,6 +56,7 @@ CLASSES = {"gr": ("sample", "instrument", "beam"), "bio": ("sample", "instrument
            "au": ("sample", "instrument"), "si": ("sample", "instrument"), "sto": ("sample", "instrument"),
            "mof": ("beam",)}
 INSTR = ("focus", "astig", "drift", "detector")
+DAMAGE_TAU = 0.25
 FOCUS_NM = {"bio": (100, 2000), "default": (1.0, 30.0)}
 ASTIG_NM = {"bio": (50, 1000), "default": (1.0, 20.0)}
 
@@ -77,11 +84,14 @@ def logu(rng, lo, hi):
     return float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
 
 
-def draw_params(rng, ranges, pool):
+def draw_params(rng, ranges, pool, version="v2"):
     sp = rng.choice(list(SPEC_P), p=list(SPEC_P.values()))
     kVs, pix, df0, dfj = SPECIMENS[sp]
     kV = int(rng.choice(kVs))
-    lab = str(rng.choice(CLASSES[sp]))
+    classes = CLASSES[sp]
+    if version == "v3" and sp in ("gr", "bio"):
+        classes = ("sample", "instrument")  # beam is decided by the simulated damage
+    lab = str(rng.choice(classes))
     d0, d1, c0, c1 = ranges[(sp, kV)]
     p = dict(specimen=str(sp), kV=kV, pixel_A=pix, label=lab, frame_interval_s=2.0,
              dose_rate=logu(rng, d0 / 3, d1 * 3), counts_per_px=logu(rng, c0 / 1.5, c1 * 1.5),
@@ -98,6 +108,7 @@ def draw_params(rng, ranges, pool):
     e = rng.normal(0, 0.02, (5, 2))  # readout error of every absolute reading; the log is relative to frame 0
     p["logged_nm"] = (true_nm + e - e[0]).tolist()
     p["relog_done"] = True
+    p["version"] = version
     p["subtype"] = None
     if lab == "instrument":
         st = str(rng.choice(INSTR))
@@ -158,7 +169,7 @@ def simulate(tem, p, rng):
     lab, sub = p["label"], p.get("subtype")
     for k in range(5):
         if k > 0:
-            if lab == "beam":
+            if lab == "beam" or p.get("version") == "v3":
                 tem.step(39)
             else:
                 tem.set(beam=False)
@@ -175,6 +186,16 @@ def simulate(tem, p, rng):
                 tem.aberrations(A1=(p["astig_nm"], p["astig_deg"]))
         clean.append(bin2(tem.acquire(1).image.astype(np.float64)))
     clean = np.array(clean)
+    if p.get("version") == "v3":
+        dam = bin2(tem.acquire(1).image.astype(np.float64))
+        tem.fresh_specimen()
+        ref = bin2(tem.acquire(1).image.astype(np.float64))
+        a, b = dam / dam.mean(), ref / ref.mean()
+        p["damage_vis"] = float(np.sqrt(np.mean((a - b) ** 2) * p["counts_per_px"] / 2))
+        if p["specimen"] in ("gr", "bio") and p["damage_vis"] >= DAMAGE_TAU:
+            if lab == "instrument":
+                raise RuntimeError("mixed cause (instrument + visible damage): dropped")
+            p["label"] = lab = "beam"
     vis = None
     if lab == "beam" or sub in ("focus", "astig"):
         d = true[0] - pos
@@ -207,7 +228,7 @@ def to_counts(clean, p, rng):
 
 
 def worker(args):
-    wid, idxs, out, seed0 = args
+    wid, idxs, out, seed0, version = args
     sys.path.insert(0, str(ROOT / "external" / "TEM-view-hackathon-2026" / "kit"))
     os.environ["TEMVIEW_ROOT"] = str(ROOT / "external" / "TEM-view")
     import temview_kit as tk
@@ -220,13 +241,14 @@ def worker(args):
         if name in done:
             continue
         rng = np.random.default_rng(seed0 + i)
-        p = draw_params(rng, ranges, pool)
+        p = draw_params(rng, ranges, pool, version)
         t = time.time()
         try:
             clean, vis = simulate(tem, p, rng)
         except Exception as e:  # keep going; log the failure
             man.write(json.dumps({"name": name, "error": str(e), "seed": seed0 + i}) + "\n"); man.flush()
-            tem = tk.connect()
+            if "mixed cause" not in str(e):
+                tem = tk.connect()
             continue
         frames = to_counts(clean, p, rng)
         np.savez_compressed(Path(out) / "series" / f"{name}.npz", frames=frames,
@@ -243,13 +265,14 @@ def main():
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--seed", type=int, default=1000)
+    ap.add_argument("--version", default="v2", choices=["v2", "v3"])
     a = ap.parse_args()
     out = Path(a.out)
     (out / "series").mkdir(parents=True, exist_ok=True)
-    (out / "config.json").write_text(json.dumps(vars(a) | {"SPEC_P": SPEC_P, "FOCUS_NM": FOCUS_NM, "ASTIG_NM": ASTIG_NM, "THICK_NM": THICK_NM, "DEFOCUS_NM": DEFOCUS_NM,
+    (out / "config.json").write_text(json.dumps(vars(a) | {"SPEC_P": SPEC_P, "FOCUS_NM": FOCUS_NM, "ASTIG_NM": ASTIG_NM, "THICK_NM": THICK_NM, "DEFOCUS_NM": DEFOCUS_NM, "DAMAGE_TAU": DAMAGE_TAU,
                                                            "temview_commit": "54f8bba11a448ea0872020695580ede2923d27b8"}, indent=1))
     idx = list(range(a.start, a.start + a.n))
-    jobs = [(w, idx[w::a.workers], str(out), a.seed) for w in range(a.workers)]
+    jobs = [(w, idx[w::a.workers], str(out), a.seed, a.version) for w in range(a.workers)]
     if a.workers == 1:
         worker(jobs[0])
     else:
