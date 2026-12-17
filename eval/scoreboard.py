@@ -53,13 +53,14 @@ def main():
     hy = [ag[c] if m_ < np.log(1.5) else r_ for c, m_, r_ in zip(ids, mg, rp)]
     preds.append(("Hybrid rules + Opus agent (pre-registered)", "hybrid", hy))
     sm = agent_majority([TR / f"claude-sonnet-5-5_medium_v2sim_r{r}_sim" for r in range(3)])
-    preds.append(("Claude agent + digital-twin experiments (P4b, Sonnet, majority of 3)", "agent", [sm[c] for c in ids]))
+    preds.append(("Claude agent + digital-twin experiments * (P4b, Sonnet, 3 runs)", "agent", [sm[c] for c in ids]))
     ts = ROOT / "results" / "student_dev_predictions.csv"
     if ts.exists():
         st = pd.read_csv(ts).set_index("case")
         for col, name in (("teacher", "Teacher: logistic on v3 synthetic (P3b)"),
-                          ("student", "Student CNN on registered stacks, teacher soft labels (P3b, 3 seeds)")):
-            preds.append((name, "classifier", [st.loc[c, col] for c in ids]))
+                          ("student", "Student CNN, teacher soft labels (P3b, 3 seeds)"),
+                          ("student_principle", "Student CNN + dose principle (post-hoc **)")):
+            preds.append((name, "posthoc" if col.endswith("principle") else "classifier", [st.loc[c, col] for c in ids]))
     rows = []
     for name, kind, p in preds:
         s, ci = official(t, p, sp), bootstrap(t, p, sp)
