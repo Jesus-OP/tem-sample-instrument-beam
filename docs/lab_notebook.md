@@ -9,7 +9,7 @@ Challenge 1.10 "Sample, instrument or beam?" (MicHackathon 3). This is the curat
 - Frames are 2×2-binned 224-px TEM-view renders at the default field of view per specimen.
 - Crystals moved by integer pixels translate exactly; sub-pixel moves of the aliased lattice images cannot be undone by any interpolation (χ²/px 3-160 on dev crystal `sample` cases). The Poisson null test must therefore be calibrated per specimen on synthetic sample-only series.
 - Every bio series in the challenge (dev and test, all classes) changes at step 1→2 (high-k power ×2-10, then flat; the change follows the specimen). We exclude that step from bio step statistics (declared nuisance; a real change at exactly that step in bio is invisible to us).
-- Dev frame means equal `counts_per_px` to Poisson precision except in the two detector-defect cases (z = 121, 47). This is an artifact of how the data were generated; we keep it **out** of all models (ablation only).
+- A simple per-frame statistic, unrelated to the microscopy, separates one instrument subtype on dev: a data-generation artifact (a possible label leak). We keep it **out** of all models (ablation only) and share the details only privately with the organizers (issue 2).
 - The stage-log residuals on dev (0.025-0.033 nm per axis for amorphous specimens) match a 0.02 nm error on every absolute reading with the log relative to frame 0.
 
 ## 3. Digital-twin training data
@@ -66,7 +66,7 @@ Features re-extracted on the first n frames, rules recalibrated per n on synthet
 - Overlap-restricted spectra to remove crystal false alarms: no gain on dev.
 - Gradient boosting on synthetic: overfits the simulator (63.9 on dev vs 78.7 for logistic on the same features).
 - Hybrid deferral on the raw rules margin (section 6).
-- Frame-mean vs `counts_per_px` separates the two dev detector-defect cases perfectly, but it is a data-generation artifact; kept out of every model (ablation only).
+- The per-frame data-generation statistic (section 2) separates one instrument subtype on dev, but it is not physics; kept out of every model (ablation only).
 
 ## 10. Feature ablations (synthetic-trained models, dev final)
 `python eval/evaluate.py --sim results/raw/feat_v1.csv --sim results/raw/feat_v2.csv --out results/eval_v1v2.json`

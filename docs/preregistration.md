@@ -10,7 +10,7 @@ Committed before the final model selection. Later deviations are logged in `docs
 ## Features (fixed list, `src/sib/models.py:MAIN`, 20 features)
 Image evidence (13): `reg_res_max_z, reg_far_gain_max, chi_cons_max, chi_cons_med, chi_trim_max, chi_zero_slope, spec_chg_max, spec_aniso_chg_max, spec_hk_drop, spec_peak_drop, det_hot_max, det_col_persist, tmp_spike_gap`.
 Declared priors and metadata (7): `pri_knockon_p, pri_radiolysis_q, pri_beam_resistant, pri_is_bio, pri_is_gr, pri_log_counts, pri_log_dose_rate`.
-Excluded from all candidates: `det_mean_excess_z` (frame mean vs `counts_per_px`: a property of the data generation, ablation only).
+Excluded from all candidates: `det_mean_excess_z` (a per-frame property of the data generation, ablation only). [Wording shortened on 17 Dec 2026 to avoid publicising a possible label leak; the content of the pre-registration is unchanged.]
 Declared nuisance: bio step 1→2 excluded from step statistics (present in every bio series of every class).
 
 ## Model families and grid

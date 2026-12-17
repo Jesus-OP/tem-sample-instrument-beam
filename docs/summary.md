@@ -51,4 +51,4 @@ What the agent does provide is an explanation in words for each case and **a con
 - 30 dev cases give CIs of ±15 points.
 - One principle was adopted after seeing dev. Higher post-hoc configurations (92-98) are reported but not submitted.
 - The submitted rules still miss crystal `sample` cases with sub-pixel moves; the student fixes these.
-- Two data-generation artifacts were filed with the organizers: the apoferritin step at frame 1→2, and frame means equal to `counts_per_px` except in detector-defect series. We never used the second.
+- Two data-generation artifacts were filed with the organizers: the apoferritin step at frame 1→2, and a possible label leak through a simple per-frame statistic (details only shared privately). We never used the second. We never used the second.

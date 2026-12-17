@@ -17,11 +17,8 @@ Since it appears in `sample` and `instrument` series too, it cannot be dose dama
 
 ---
 
-## Issue 2 · Challenge 05: frame mean equals `counts_per_px` except in detector-defect series
+## Issue 2 · Challenge 05: possible label leak through simple per-frame statistics
 
-A second data-generation property we noticed and chose **not** to use:
+Thanks again for the challenge. While checking the data we found a possible label leak: a simple per-frame statistic, unrelated to the microscopy, separates one instrument subtype in the labelled dev series. We have not used it in any model or in our submission. To avoid giving anyone a shortcut, we prefer not to describe it publicly; we are happy to share the details privately with the organizers.
 
-- In the labelled dev series, the mean of every frame equals `counts_per_px` to Poisson precision (|z| ≤ 2.8).
-- The two exceptions are the two detector-defect `instrument` series (z = 121 and 47). This is consistent with each clean frame being normalised to `counts_per_px` before Poisson sampling, and the defects being added afterwards.
-
-On a real microscope, beam current and gain drift make the frame mean fluctuate, so this is not a physical cue, and it can act as a label shortcut for the detector-defect subtype. We kept it out of every model and report it only as an ablation. For a future version, one possible fix is to renormalise after adding the defects, or to add a small frame-to-frame intensity jitter to every class.
+(Edited on 17 Dec 2026: the first version described the statistic; we removed the details so that nobody can exploit it.)
