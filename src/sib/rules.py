@@ -78,3 +78,36 @@ def decide(r: pd.Series, thr: dict, physics_first: bool = False) -> tuple[str, s
 def predict(df: pd.DataFrame, thr: dict, physics_first: bool = False):
     out = [decide(r, thr, physics_first) for _, r in df.iterrows()]
     return np.array([o[0] for o in out]), [o[1] for o in out]
+
+
+def margin(r: pd.Series, thr: dict) -> float:
+    """Confidence of the rules for one case: distance (natural-log ratio) to the closest threshold the decision
+    procedure looks at. Small margin = a small change in a statistic would flip a move = low confidence.
+
+    Statistics: the three null-test statistics vs their specimen thresholds; persistent column z vs its threshold;
+    hot-pixel count vs 1 (as log((h + 0.5) / 1)); far-shift gain vs its threshold; registration residual vs 1.5x its
+    threshold; and, for beam-sensitive specimens, accumulated dose / critical dose vs 0.5 and the temporal spike gap
+    vs its threshold (already a log quantity, used as an absolute difference). UiO-66 (material fact) is infinite."""
+    sp = r["specimen"]
+    if sp == "mof":
+        return float("inf")
+    d = []
+    nt = thr["null"].get(sp, {})
+    for c in NULL_STATS:
+        if c in nt and nt[c] > 0 and r[c] > 0:
+            d.append(abs(np.log(r[c] / nt[c])))
+    col = thr["col"].get(sp)
+    if col and r["det_col_persist"] > 0:
+        d.append(abs(np.log(r["det_col_persist"] / col)))
+    d.append(abs(np.log((r["det_hot_max"] + 0.5) / 1.0)))
+    fg = thr["far_gain"].get(sp)
+    if fg and fg > 0:
+        d.append(abs(np.log(max(r["reg_far_gain_max"], 1e-3) / fg)))
+    rz = thr["res_z"].get(sp)
+    if rz:
+        d.append(abs(np.log(max(r["reg_res_max_z"], 1e-3) / (1.5 * rz))))
+    if r["pri_beam_resistant"] < 0.5:
+        if r["pri_dose_over_dc"] > 0:
+            d.append(abs(np.log(r["pri_dose_over_dc"] / 0.5)))
+        d.append(abs(r["tmp_spike_gap"] - thr["spike_gap"]))
+    return float(min(d)) if d else float("inf")

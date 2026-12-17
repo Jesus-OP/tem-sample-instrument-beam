@@ -34,3 +34,14 @@ No priors (image only), no detector test, no spectral features, no registration/
 - **Disclosure:** this variant was written after seeing that the plain rules miss the three dev bio beam cases with the v2 synthetic set. The Dc/2 threshold is physically motivated (half the critical dose) but it also falls between the dev bio dose rates of the two groups (0.9 vs 1.5 e/Å²/s). Its dev score is therefore optimistic.
 - Rule thresholds q fixed at **0.99** (nominal 1% false-alarm per statistic) for the first submission; q = 0.95 scored one case better on dev and is not selected for that reason.
 - First submission (`submission/predictions.csv`): physics-first rules, q = 0.99, calibrated on synthetic v1+v2.
+
+## v2 amendment (17 Dec 2026, ~02:55 Madrid): hybrid rules + agent — committed before any hybrid evaluation on dev
+**Candidate H (hybrid).** The physics-first rules (q = 0.99, synthetic v1+v2) decide every case, except cases where the rules have **low confidence**, which the Claude agent decides.
+- Rules confidence = `rules.margin()` (src/sib/rules.py): the smallest |log ratio| between a statistic on the rules' decision path and its threshold (null-test statistics, column persistence, hot-pixel count vs 1, far-shift gain, registration residual, and for beam-sensitive specimens dose/Dc vs 0.5 and the spike gap). UiO-66: infinite.
+- **Low confidence ⇔ margin < log(1.5)** (a statistic within a factor 1.5 of a threshold). Fixed now; τ ∈ {log 1.25, log 2} reported only as sensitivity.
+- Agent for H: **Claude Opus 5.5, prompt v1, effort medium, majority vote of 3 independent repeats** (ties → the repeat-0 verdict). Sonnet 5.5 (same prompt, 3 repeats) reported as secondary.
+- Same metric and CIs as all other candidates; reported next to rules alone and agent alone. Also report how many dev and test cases are deferred to the agent.
+- **Disclosure:** before writing this rule I had seen (a) the dev errors of the rules and of the Sonnet v1 agent, and (b) that the crystal sample false alarms exceed their null-test thresholds by factors ~1.0-2.6. I have **not** computed `margin()` on any dev or test case. The factor 1.5 is a round number chosen a priori; it is not tuned.
+- Selection: H competes under the existing selection rule (≥ 3 points over the simpler candidate to replace it; ties → more explainable).
+
+**Reporting rule (added at the user's request):** every time the physics-first rules' dev score (89.0) is quoted, the score of the same rules *before* adding the dose principle is quoted next to it: null-test-first rules, q = 0.99, synthetic v1+v2: **69.6** (78.9 with v1 only).
