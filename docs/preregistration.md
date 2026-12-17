@@ -45,3 +45,6 @@ No priors (image only), no detector test, no spectral features, no registration/
 - Selection: H competes under the existing selection rule (≥ 3 points over the simpler candidate to replace it; ties → more explainable).
 
 **Reporting rule (added at the user's request):** every time the physics-first rules' dev score (89.0) is quoted, the score of the same rules *before* adding the dose principle is quoted next to it: null-test-first rules, q = 0.99, synthetic v1+v2: **69.6** (78.9 with v1 only).
+
+## Timestamp note (added 17 Dec 2026, 01:25 Madrid)
+The clock times written in the v1 and v2 headings above were estimates and are wrong (they run ahead of the real clock). The authoritative times are the git commits: v0 in 97331ed, v1 in 1d94191, v2 in 027ce57 (01:02 Madrid), the latter committed and pushed before the hybrid evaluation (062134f, 01:03). No content was changed.

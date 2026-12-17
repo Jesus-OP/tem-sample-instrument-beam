@@ -1,0 +1,177 @@
+"""Figures for the README, summary and video (static PNG, light background).
+
+    python scripts/make_figures.py
+
+Palette: reference categorical slots 1-3 (blue #257de0, orange #f47230, aqua #00b894), validated all-pairs; text in
+neutral inks; one sequential blue ramp for confusion matrices. Every series is direct-labelled or in a legend.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "eval"))
+FIG = ROOT / "figures"
+FIG.mkdir(exist_ok=True)
+C1, C2, C3 = "#257de0", "#f47230", "#00b894"
+INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
+ORIG = ["sample", "instrument", "beam"]
+plt.rcParams.update({"font.size": 10, "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2,
+                     "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False, "text.color": INK,
+                     "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.8, "axes.axisbelow": True})
+
+
+def frames_needed():
+    df = pd.read_csv(ROOT / "results" / "frames_needed.csv")
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    for a, split, title in ((ax[0], "dev", "Dev (30 labelled cases)"),
+                            (ax[1], "synthetic held-out", "Held-out synthetic series")):
+        series = [("rules", C1, "physics-first rules"), ("logreg", C2, "classifier (synthetic-trained)"),
+                  ("rules_plain", C3, "null-test-first rules")]
+        last = df[(df.split == split) & (df.n_frames == 5)].set_index("model").final
+        order = sorted(last.index, key=lambda m: -last[m])
+        ys = {m: last[m] for m in order}
+        for i in range(1, len(order)):  # keep end labels >= 6 points apart
+            ys[order[i]] = min(ys[order[i]], ys[order[i - 1]] - 6)
+        for m, col, lab in series:
+            d = df[(df.split == split) & (df.model == m)].sort_values("n_frames")
+            a.fill_between(d.n_frames, d.final_lo, d.final_hi, color=col, alpha=0.12, linewidth=0)
+            a.plot(d.n_frames, d.final, color=col, lw=2, marker="o", ms=8, mec="white", mew=2)
+            a.annotate(lab, (5.12, ys[m]),
+                       color=INK, fontsize=8.5, va="center")
+        a.axhline(51.2 if split == "dev" else np.nan, color=INK2, lw=1, ls="--")
+        if split == "dev":
+            a.text(2.02, 52.5, "public baseline (5 frames) 51.2", color=INK2, fontsize=8)
+        a.set_title(title, fontsize=10, loc="left")
+        a.set_xticks([2, 3, 4, 5])
+        a.set_xticklabels(["2\n-75% dose", "3\n-50%", "4\n-25%", "5\n0%"])
+        a.set_xlim(1.8, 6.6)
+        a.set_xlabel("frames used")
+    ax[0].set_ylabel("official score (final), 95% bootstrap CI")
+    ax[0].set_ylim(20, 100)
+    fig.suptitle("How many frames does a decision need?", x=0.06, ha="left", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(FIG / "frames_needed.png", dpi=150)
+    plt.close(fig)
+
+
+def chi2_curves():
+    ch = pd.read_csv(ROOT / "results/raw/feat_challenge.csv").set_index("case")
+    from sib.io import dev_cases
+    lab = {c.case: c.label for c in dev_cases()}
+    panels = [("gr", "graphene, 80/200 kV"), ("bio", "apoferritin in ice"), ("sto", "SrTiO3 (crystal)")]
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
+    cols = {"sample": C1, "instrument": C2, "beam": C3}
+    for a, (sp, title) in zip(ax, panels):
+        for c, l in lab.items():
+            if ch.loc[c, "specimen"] != sp:
+                continue
+            aux = json.loads(ch.loc[c, "aux"])
+            y = np.array(aux["chi_trim"], float)
+            m = np.array(aux.get("step_mask", [True] * 4), bool)
+            x = np.arange(1, 5)
+            a.plot(x[m], y[m], color=cols[l], lw=2, marker="o", ms=7, mec="white", mew=1.5, alpha=0.9)
+        a.set_yscale("log")
+        a.set_xticks([1, 2, 3, 4])
+        a.set_xlabel("step (frame k-1 -> k)")
+        a.set_title(title, loc="left", fontsize=10)
+    ax[0].set_ylabel("Poisson chi2 / px (registered, trimmed)")
+    for l, c in cols.items():
+        ax[2].plot([], [], color=c, lw=2, marker="o", label=l)
+    ax[2].legend(frameon=False, fontsize=8.5, loc="upper right")
+    ax[1].text(2, ax[1].get_ylim()[0] * 1.05, "step 1->2 excluded\n(declared bio nuisance)", fontsize=7.5, color=INK2, ha="center")
+    fig.suptitle("Undo the stage move, then ask: are the frames the same specimen up to shot noise?", x=0.06, ha="left", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(FIG / "chi2_per_step.png", dpi=150)
+    plt.close(fig)
+
+
+def confusions():
+    from sib.io import dev_cases
+    dev = {c.case: c for c in dev_cases()}
+    rules = pd.read_csv(ROOT / "results/dev_predictions_rules.csv").set_index("case")["origin"]
+    from score_dev import baseline_predictions
+    base = baseline_predictions(list(dev.values()))
+    ag = pd.read_csv(ROOT / "results/agent_traces/claude-sonnet-5-5_medium_v1_r0/summary.csv").set_index("case")["label"]
+    sets = [("Public baseline", base), ("Physics-first rules", rules), ("Claude agent (Sonnet 5.5, v1)", ag)]
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
+    for a, (name, pred) in zip(ax, sets):
+        M = np.zeros((3, 3), int)
+        for c, cs in dev.items():
+            M[ORIG.index(cs.label), ORIG.index(pred[c])] += 1
+        a.imshow(M, cmap="Blues", vmin=0, vmax=10)
+        a.grid(False)
+        for i in range(3):
+            for j in range(3):
+                a.text(j, i, M[i, j], ha="center", va="center", color="white" if M[i, j] > 5 else INK, fontsize=11)
+        a.set_xticks(range(3)); a.set_yticks(range(3))
+        a.set_xticklabels(ORIG, fontsize=8.5); a.set_yticklabels(ORIG, fontsize=8.5)
+        a.set_xlabel("predicted"); a.set_title(name, loc="left", fontsize=10)
+        for s in a.spines.values():
+            s.set_visible(False)
+    ax[0].set_ylabel("true (dev)")
+    fig.tight_layout()
+    fig.savefig(FIG / "confusion_dev.png", dpi=150)
+    plt.close(fig)
+
+
+def scoreboard():
+    rows = json.loads((ROOT / "results" / "scoreboard_dev.json").read_text())
+    rows = rows[::-1]
+    fig, ax = plt.subplots(figsize=(8.5, 0.45 * len(rows) + 1.2))
+    for i, r in enumerate(rows):
+        col = {"baseline": INK2, "rules": C1, "classifier": C2, "agent": C3, "hybrid": C3}[r["kind"]]
+        ax.plot([r["lo"], r["hi"]], [i, i], color=col, lw=2, alpha=0.5)
+        ax.plot(r["final"], i, "o", color=col, ms=8, mec="white", mew=2)
+        ax.text(r["hi"] + 1, i, f"{r['final']:.1f}", va="center", fontsize=8.5, color=INK)
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([r["name"] for r in rows], fontsize=8.5)
+    ax.set_xlim(20, 105)
+    ax.set_xlabel("official score (final) on dev, 95% stratified bootstrap CI")
+    ax.grid(axis="y", visible=False)
+    fig.suptitle("Dev (30 cases). Synthetic-trained models: dev is an external test.\n* designed after seeing dev errors (optimistic).",
+                 x=0.01, ha="left", fontsize=8.5, color=INK2)
+    fig.tight_layout()
+    fig.savefig(FIG / "scoreboard_dev.png", dpi=150)
+    plt.close(fig)
+
+
+def decision_tree():
+    steps = [("1  Material facts", "UiO-66 -> beam;  Au / Si / SrTiO3 never beam"),
+             ("2  Frame of reference", "defect fixed in detector coordinates (hot pixels, column gain) -> instrument"),
+             ("3  Undo the stage log", "a different shift fits much better -> instrument (unlogged drift)"),
+             ("4  Dose physics", "beam-sensitive, dose >= Dc/2 or above knock-on -> beam (unless a knob signature)"),
+             ("5  Null test", "registered frames agree within synthetic sample-only limits -> sample"),
+             ("6  Otherwise", "change in a resistant specimen or below damaging dose -> instrument")]
+    fig, ax = plt.subplots(figsize=(10, 4.4))
+    ax.axis("off")
+    for i, (h, t) in enumerate(steps):
+        y = 1 - i * 0.165
+        ax.add_patch(plt.Rectangle((0.0, y - 0.065), 1.0, 0.13, color="#f3f6fb", ec=C1, lw=1.2))
+        ax.text(0.015, y, h, fontsize=10, weight="bold", va="center", color=INK)
+        ax.text(0.30, y, t, fontsize=9, va="center", color=INK)
+        if i < len(steps) - 1:
+            ax.annotate("", (0.15, y - 0.098), (0.15, y - 0.067), arrowprops=dict(arrowstyle="-|>", color=INK2, lw=1))
+    ax.set_xlim(0, 1); ax.set_ylim(1 - 5 * 0.165 - 0.08, 1.08)
+    ax.set_title("The microscopist's moves (rules; each answer comes with its reason)", loc="left", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(FIG / "decision_moves.png", dpi=150)
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard):
+        try:
+            f()
+            print("ok", f.__name__)
+        except Exception as e:
+            print("FAILED", f.__name__, repr(e))
