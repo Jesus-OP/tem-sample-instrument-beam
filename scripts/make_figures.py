@@ -209,8 +209,36 @@ def dose_boundary():
     plt.close(fig)
 
 
+def distillation():
+    """P3b: teacher vs student (soft labels) vs control (true simulated labels), dev final per seed."""
+    d = json.loads((ROOT / "results" / "teacher_student.json").read_text())
+    st = [d[f"student (teacher soft labels) seed {i}"]["final"] for i in range(3)] + d["single_student_extra_seeds_final"]
+    ct = [d[f"student control (true sim labels) seed {i}"]["final"] for i in range(3)]
+    rows = [("teacher: logistic on\nphysics features", [d["teacher (logistic, features)"]["final"]], INK2, None),
+            ("CNN on true\nsimulated labels", ct, C2, d["student control (true sim labels) mean of 3 seeds"]["final"]),
+            ("CNN on teacher\nsoft labels", st, C1, d["student (teacher soft labels) mean of 3 seeds"]["final"])]
+    fig, ax = plt.subplots(figsize=(7.5, 3.2))
+    rng = np.random.default_rng(0)
+    for i, (lab, v, col, ens) in enumerate(rows):
+        y = i + rng.uniform(-0.12, 0.12, len(v))
+        ax.plot(v, y, "o", color=col, ms=8, mec="white", mew=1.5, alpha=0.9)
+        if ens is not None:
+            ax.plot([ens, ens], [i - 0.28, i + 0.28], color=col, lw=2.5)
+            ax.text(ens, i + 0.33, f"ensemble {ens:.1f}", ha="center", fontsize=8.5, color=INK)
+        else:
+            ax.text(v[0], i + 0.33, f"{v[0]:.1f}", ha="center", fontsize=8.5, color=INK)
+    ax.set_yticks(range(3)); ax.set_yticklabels([r[0] for r in rows], fontsize=9)
+    ax.set_ylim(-0.5, 2.6); ax.set_xlim(55, 95)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("official score (final) on dev; dots = seeds")
+    ax.set_title("Distillation: the student beats its teacher, trained on simulation only (no dose rule)", loc="left", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(FIG / "distillation.png", dpi=150)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, dose_boundary):
+    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, dose_boundary, distillation):
         try:
             f()
             print("ok", f.__name__)

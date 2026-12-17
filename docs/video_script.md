@@ -1,5 +1,7 @@
 # Video script (~2 min, ~290 words of narration)
 
+**Final material:** slides `docs/video/slides.pdf` (8 slides; `slides.html` has the animated slide 1), timed narration `docs/video/narration.md` (this table is the planning version), animation `figures/series_animation.mp4` / `.gif` (our own simulated series, one per class). Rebuild: `python scripts/make_video_assets.py; python scripts/make_figures.py; python scripts/make_slides.py`.
+
 | Time | On screen | Narration |
 |---|---|---|
 | 0:00-0:12 | Five apoferritin frames looping; title "Sample, instrument or beam?" | Five frames, two seconds apart. Did the specimen move, did the microscope change, or did the beam destroy what we are looking at? An autonomous microscope has to answer this before it trusts an image. |
