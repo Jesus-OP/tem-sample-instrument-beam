@@ -1,0 +1,29 @@
+Five microscope images of a frozen protein, two seconds apart. On the left, only the stage moved. In the middle, the microscope's astigmatism changed. On the right, the electron beam is damaging the specimen. Our job: tell which is which, automatically.
+
+<break time="1.0s" />
+
+Our main finding: in this benchmark, specimen, voltage and dose already identify every labelled beam case. Ten out of ten, without reading a pixel. No protein case lies in the grey gap, between low and high dose. So the images matter for the harder question: sample, or instrument?
+
+<break time="1.0s" />
+
+Here we decide like a microscopist. Does the defect stay fixed on the detector? Does the stage log explain the motion? Was the dose damaging? Are the aligned frames equal, up to counting noise? Every answer carries its reason.
+
+<break time="1.0s" />
+
+We undo each stage move and compare consecutive frames. In graphene, if nothing changed, the value stays near one. Here, a detector defect appears, and the value jumps forty-fold. That also tells us when it happened.
+
+<break time="1.0s" />
+
+On the thirty labelled cases, the public baseline scores fifty-one. Our rules score eighty-nine. We added the dose rule after seeing errors on those cases; without it, seventy. Between sample and instrument, we get sixteen out of twenty.
+
+<break time="1.0s" />
+
+We gave Claude the same measurements as tools, plus the simulator. Here, it tests two hypotheses, and catches a drift our rules missed. It scores eighty-seven: with thirty cases, we cannot tell it apart from the rules. But it explains every case.
+
+<break time="1.0s" />
+
+A small neural network, trained only on simulations, reaches eighty-two. It gets every labelled crystal sample right, where our rules miss three. Promising, but not proven.
+
+<break time="1.0s" />
+
+Thirty cases mean wide error bars, and we expect a lower score on the hidden test. Code, agent traces and pre-registration are public. Thank you.

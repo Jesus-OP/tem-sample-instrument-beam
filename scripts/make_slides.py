@@ -71,13 +71,21 @@ def trace_block() -> str:
     return "<pre>" + "\n".join(lines) + "</pre>"
 
 
+def page(slides: list[str]) -> str:
+    return f'<!doctype html><html><head><meta charset="utf-8"><title>Slides</title><style>{CSS}</style></head><body>{"".join(slides)}</body></html>'
+
+
+def title_slide(src: str) -> str:
+    return (
+        slide(f'<h1>Sample, instrument or beam?</h1><div class="sub">Five TEM frames, 2 s apart: what changed, and why? '
+              f'· MicHackathon 3, challenge 1.10</div><div class="fig"><img src="{src}" style="max-height:4.8in"></div>'
+              f'<div class="foot">Team MicroSapiens: {AUTHORS}</div>'))
+
+
 def build_html(anim: bool) -> str:
     F = "../../figures/"
-    s1 = F + ("series_animation.gif" if anim else "series_still.png")
     slides = [
-        slide(f'<h1>Sample, instrument or beam?</h1><div class="sub">Five TEM frames, 2 s apart: what changed, and why? '
-              f'· MicHackathon 3, challenge 1.10</div><div class="fig"><img src="{s1}" style="max-height:5.1in"></div>'
-              f'<div class="foot">Team MicroSapiens: {AUTHORS}. Simulated apoferritin series from our digital twin (TEM-view, R. dos Reis).</div>'),
+        title_slide(F + ("series_animation.gif" if anim else "series_still.png")),
         slide(f'<h2>Voltage and dose already identify the beam cases</h2>'
               f'<div class="sub">With the specimen name: 10 of 10 labelled beam cases, no false alarm, no pixel read.</div>'
               f'<div class="fig"><img src="{F}metadata_beam.png"></div>'),
@@ -90,7 +98,7 @@ def build_html(anim: bool) -> str:
               f'<div style="flex:0 0 3.3in"><div class="big">89.0</div><div class="num">physics-first rules (submitted)</div>'
               f'<div class="num" style="color:#666">51.2 public baseline<br>69.6 same rules without the dose principle'
               f'</div><div class="num" style="margin-top:0.25in"><b>16 of 20</b> on sample vs instrument,<br>where the images decide</div></div>'
-              f'<div class="fig"><img src="{F}scoreboard_dev.png"></div></div>'),
+              f'<div class="fig"><img src="{F}scoreboard_video.png"></div></div>'),
         slide(f'<h2>A Claude agent with the same tools, and the simulator</h2>'
               f'<div class="sub">86.9 vs 89.0: indistinguishable on 30 cases. Same measurements and dose rule, plus a reason in words.</div>'
               f'<div class="row"><div style="flex:1">{trace_block()}</div></div>'
@@ -104,7 +112,7 @@ def build_html(anim: bool) -> str:
               f'<li>Pre-registration, traces, code and two issues for the organizers are public</li></ul>'
               f'<div class="fig"><div class="big" style="font-size:30pt">{REPO}</div></div>'),
     ]
-    return f'<!doctype html><html><head><meta charset="utf-8"><title>Slides</title><style>{CSS}</style></head><body>{"".join(slides)}</body></html>'
+    return page(slides)
 
 
 SUMMARY_CSS = """

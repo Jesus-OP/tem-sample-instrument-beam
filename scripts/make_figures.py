@@ -87,8 +87,11 @@ def chi2_curves():
     ax[0].set_ylabel("Poisson chi2 / px (registered, trimmed)")
     for l, c in cols.items():
         ax[2].plot([], [], color=c, lw=2, marker="o", label=l)
-    ax[2].legend(frameon=False, fontsize=8.5, loc="upper right")
-    ax[1].text(2, ax[1].get_ylim()[0] * 1.05, "step 1->2 excluded\n(declared bio nuisance)", fontsize=7.5, color=INK2, ha="center")
+    fig.legend(*ax[2].get_legend_handles_labels(), frameon=False, fontsize=9, loc="upper right", ncol=3, bbox_to_anchor=(0.99, 1.0))
+    ax[1].set_ylim(bottom=0.6)
+    ax[1].text(2, 0.64, "step 2 excluded (declared bio nuisance)", fontsize=7.5, color=INK2, ha="center")
+    ax[0].annotate("detector defect\nappears", (3, 37.5), xytext=(1.0, 22), fontsize=9, color=INK,
+                   arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
     fig.suptitle("Undo the stage move, then ask: are the frames the same specimen up to shot noise?", x=0.06, ha="left", fontsize=11)
     fig.tight_layout()
     fig.savefig(FIG / "chi2_per_step.png", dpi=150)
@@ -143,6 +146,34 @@ def scoreboard():
                  x=0.01, ha="left", fontsize=8.5, color=INK2)
     fig.tight_layout()
     fig.savefig(FIG / "scoreboard_dev.png", dpi=150)
+    plt.close(fig)
+
+
+def scoreboard_video():
+    """Seven rows of the scoreboard, large enough to read in the video (slide 5)."""
+    rows = {r["name"]: r for r in json.loads((ROOT / "results" / "scoreboard_dev.json").read_text())}
+    pick = [("Rules, physics first *", "Our rules (submitted) *", C1),
+            ("Claude agent v1 prompt * (Sonnet 5.5, 3 runs identical)", "Claude agent *", C3),
+            ("Student CNN, teacher soft labels (P3b, 3 seeds)", "Small neural network", C2),
+            ("Logistic, synthetic-trained", "Logistic regression", C2),
+            ("Rules, null test first (before dose principle)", "Our rules, no dose rule", C1),
+            ("Metadata only, no image *", "Metadata only, no image *", INK2),
+            ("Public baseline (kit)", "Public baseline", INK2)]
+    fig, ax = plt.subplots(figsize=(8.4, 5.4))
+    for i, (key, name, col) in enumerate(pick[::-1]):
+        r = rows[key]
+        ax.plot([r["lo"], r["hi"]], [i, i], color=col, lw=2.5, alpha=0.5)
+        ax.plot(r["final"], i, "o", color=col, ms=11, mec="white", mew=2)
+        ax.text(r["final"], i + 0.2, f"{r['final']:.0f}", ha="center", fontsize=14, color=INK)
+    ax.set_yticks(range(len(pick)))
+    ax.set_yticklabels([n for _, n, _ in pick[::-1]], fontsize=14, color=INK)
+    ax.set_xlim(20, 102)
+    ax.set_ylim(-0.5, len(pick) - 0.3)
+    ax.tick_params(axis="x", labelsize=12)
+    ax.set_xlabel("official score, 95% bootstrap interval\n* uses the dose rule, added after seeing errors on these cases", fontsize=12, color=INK2)
+    ax.grid(axis="y", visible=False)
+    fig.tight_layout()
+    fig.savefig(FIG / "scoreboard_video.png", dpi=170)
     plt.close(fig)
 
 
@@ -276,7 +307,7 @@ def distillation():
 
 
 if __name__ == "__main__":
-    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, dose_boundary, metadata_beam, distillation):
+    for f in (decision_tree, chi2_curves, confusions, frames_needed, scoreboard, scoreboard_video, dose_boundary, metadata_beam, distillation):
         try:
             f()
             print("ok", f.__name__)
