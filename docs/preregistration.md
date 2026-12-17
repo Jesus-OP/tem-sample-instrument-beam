@@ -48,3 +48,10 @@ No priors (image only), no detector test, no spectral features, no registration/
 
 ## Timestamp note (added 17 Dec 2026, 01:25 Madrid)
 The clock times written in the v1 and v2 headings above were estimates and are wrong (they run ahead of the real clock). The authoritative times are the git commits: v0 in 97331ed, v1 in 1d94191, v2 in 027ce57 (01:02 Madrid), the latter committed and pushed before the hybrid evaluation (062134f, 01:03). No content was changed.
+
+## v3 amendment (17 Dec 2026, Get-Date time in the commit): per-case "not sure" flag on the submitted labels — committed before evaluating it on dev
+Purpose: honest per-case uncertainty for the delivered predictions. **The labels in `submission/predictions.csv` do not change.**
+- Flag A (conformal): the split-conformal set at α = 0.1 (synthetic-trained logistic, `eval/conformal.py`, calibrated on synthetic only) is not exactly {the rules' label}.
+- Flag B (agent audit): the Opus 5.5 prompt-v1 majority of 3 runs disagrees with the rules' label.
+- **not_sure = A or B.** Reported on dev: number flagged, rule errors caught, accuracy of flagged vs unflagged cases. On test: added as columns `not_sure`, `flags` to `submission/predictions_explained.csv`.
+- No threshold is tuned; if the flag is uninformative on dev we report that and still ship it with the measured numbers.
